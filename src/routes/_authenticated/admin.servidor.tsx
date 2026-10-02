@@ -42,9 +42,9 @@ function ServidorPage() {
           <div>
             <CardTitle className="flex items-center gap-2">
               <Server className="h-5 w-5" />
-              Agente PABX
+              Serviço do backend
             </CardTitle>
-            <CardDescription>Mini-agente HTTP no seu servidor Asterisk</CardDescription>
+            <CardDescription>Conexão com o Backend</CardDescription>
           </div>
           {ok ? (
             <Badge className="bg-green-600 hover:bg-green-600">
