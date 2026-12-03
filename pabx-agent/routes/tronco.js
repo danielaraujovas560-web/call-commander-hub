@@ -87,9 +87,9 @@ router.post("/troncos", async (req, res) => {
 
     if (wantsReg) {
       await conn.query(
-        `INSERT INTO ps_registrations (id, client_uri, server_uri, outbound_auth)
-         VALUES (?, ?, ?, ?)`,
-        [regId, `sip:${authUser}@${ip}:${portaVal}`, `sip:${ip}:${portaVal}`, authId],
+        `INSERT INTO ps_registrations (id, client_uri, server_uri, outbound_auth, contact_user)
+         VALUES (?, ?, ?, ?, ?)`,
+        [regId, `sip:${authUser}@${ip}:${portaVal}`, `sip:${ip}:${portaVal}`, authId, authUser],
       );
     }
 
@@ -220,8 +220,8 @@ router.put("/troncos/:pjsip", async (req, res) => {
         newPjsip,
       ]);
       await conn.query(
-        `INSERT INTO ps_registrations (id, client_uri, server_uri, outbound_auth) VALUES (?, ?, ?, ?)`,
-        [newReg, `sip:${user}@${newIp}:${newPorta}`, `sip:${newIp}:${newPorta}`, newAuth],
+        `INSERT INTO ps_registrations (id, client_uri, server_uri, outbound_auth, contact_user) VALUES (?, ?, ?, ?, ?)`,
+        [newReg, `sip:${user}@${newIp}:${newPorta}`, `sip:${newIp}:${newPorta}`, newAuth, user],
       );
     } else if (!wantsReg && wasReg) {
       await conn.query(`UPDATE ps_endpoints SET auth = NULL, outbound_auth = NULL WHERE id = ?`, [
@@ -239,8 +239,8 @@ router.put("/troncos/:pjsip", async (req, res) => {
         newAuth,
       ]);
       await conn.query(
-        `UPDATE ps_registrations SET client_uri = ?, server_uri = ?, outbound_auth = ? WHERE id = ?`,
-        [`sip:${user}@${newIp}:${newPorta}`, `sip:${newIp}:${newPorta}`, newAuth, newReg],
+        `UPDATE ps_registrations SET client_uri = ?, server_uri = ?, outbound_auth = ?, contact_user = ? WHERE id = ?`,
+        [`sip:${user}@${newIp}:${newPorta}`, `sip:${newIp}:${newPorta}`, newAuth, user, newReg],
       );
     }
 

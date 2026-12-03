@@ -13,6 +13,7 @@ const { restoreQueueMembers } = require("./utils/queue-restore");
 const { createMobilePushRouter } = require("./routes/mobilePush");
 const { iniciarMobileCallMonitor } = require("./services/mobileCallMonitor");
 const { startLogControl } = require("./utils/log-control");
+const { restoreConnectedSessions } = require('./providers/baileys');
 
 // Rotas
 const interno = require("./routes/interno");
@@ -248,3 +249,5 @@ setAriClientHandler(async (ariClient, { reconectado } = {}) => {
 })();
 
 startLogControl();
+
+restoreConnectedSessions();

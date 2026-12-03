@@ -18,9 +18,12 @@ import {
   removeFilaAgente,
   setFilaAgentePenalty,
   type Fila,
+  type TransbordoFilaTipo,
   toggleFilaAtivo,
 } from "@/lib/filas.functions";
 import { listRamais } from "@/lib/ramais.functions";
+import { listTroncos } from "@/lib/troncos.functions";
+import { listIntegracoes } from "@/lib/integracoes.functions";
 import { listPesquisaSatisfacao } from "@/lib/pesquisa.functions";
 import { listAudios } from "@/lib/audios.functions";
 import { getConfiguracoes } from "@/lib/configuracoes.functions";
@@ -28,7 +31,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Badge } from "@/components/ui/badge";
 import {
   Table,
   TableBody,
@@ -172,14 +174,14 @@ function FilasPage() {
           <TableBody>
             {isLoading && (
               <TableRow>
-                <TableCell colSpan={7} className="text-center py-10">
+                <TableCell colSpan={9} className="text-center py-10">
                   Carregando…
                 </TableCell>
               </TableRow>
             )}
             {!isLoading && filas.length === 0 && (
               <TableRow>
-                <TableCell colSpan={7} className="text-center py-10 text-muted-foreground">
+                <TableCell colSpan={9} className="text-center py-10 text-muted-foreground">
                   Nenhuma fila.
                 </TableCell>
               </TableRow>
@@ -447,28 +449,23 @@ function FilaFormDialog({
   const editing = !!fila;
 
   const mohAudiosFn = useServerFn(listAudios);
-
-  const { data: responseAudios, isLoading } = useQuery({
+  const { data: responseAudios } = useQuery({
     queryKey: ["audios", tenantId, "musica_espera"],
     queryFn: () =>
       mohAudiosFn({ data: { tenant_id: tenantId, tipo: "musica_espera" } }),
     enabled: open && !!tenantId,
   });
-
   const mohAudios = responseAudios?.audios || responseAudios || [];
 
   const pesquisasFn = useServerFn(listPesquisaSatisfacao);
-
   const { data: pesquisasData } = useQuery({
     queryKey: ["pesquisas", tenantId],
     queryFn: () => pesquisasFn({ data: { tenant_id: tenantId } }),
-    enabled: open,
+    enabled: open && !!tenantId,
   });
-
   const pesquisas = pesquisasData?.pesquisas ?? [];
 
   const configuracoesFn = useServerFn(getConfiguracoes);
-
   const { data: configuracoes } = useQuery({
     queryKey: ["configuracoes", tenantId, "modulos.pesquisa_satisfacao"],
     queryFn: () =>
@@ -485,6 +482,38 @@ function FilaFormDialog({
       (config) => config.chave === "modulos.pesquisa_satisfacao" && config.valor === "true",
     ) ?? false;
 
+  const ramaisFn = useServerFn(listRamais);
+  const { data: ramaisData } = useQuery({
+    queryKey: ["ramais", tenantId],
+    queryFn: () => ramaisFn({ data: { tenant_id: tenantId } }),
+    enabled: open && !!tenantId,
+  });
+  const ramais = ramaisData?.ramais ?? [];
+
+  const filasFn = useServerFn(listFilas);
+  const { data: filasData } = useQuery({
+    queryKey: ["filas", tenantId],
+    queryFn: () => filasFn({ data: { tenant_id: tenantId } }),
+    enabled: open && !!tenantId,
+  });
+  const outrasFilas = (filasData?.filas ?? []).filter((item) => item.name !== fila?.name);
+
+  const troncosFn = useServerFn(listTroncos);
+  const { data: troncosData } = useQuery({
+    queryKey: ["troncos", tenantId],
+    queryFn: () => troncosFn({ data: { tenant_id: tenantId } }),
+    enabled: open && !!tenantId,
+  });
+  const troncos = troncosData?.troncos ?? [];
+
+  const integracoesFn = useServerFn(listIntegracoes);
+  const { data: integracoesData } = useQuery({
+    queryKey: ["integracoes", tenantId],
+    queryFn: () => integracoesFn({ data: { tenant_id: tenantId } }),
+    enabled: open && !!tenantId,
+  });
+  const integracoes = (integracoesData?.integracoes ?? []).filter((i) => i.ativo);
+
   const [form, setForm] = useState({
     display_name: fila?.display_name ?? "",
     description: fila?.description ?? "",
@@ -497,6 +526,8 @@ function FilaFormDialog({
     gravacao: fila?.gravacao ?? false,
     pesquisa: fila?.pesquisa ?? false,
     pesquisa_id: fila?.pesquisa_id ?? null,
+    transbordo_entrada: (fila?.transbordo_entrada as string) ?? "",
+    transbordo_destino: fila?.transbordo_destino ?? "",
   });
 
   useEffect(() => {
@@ -513,9 +544,20 @@ function FilaFormDialog({
         gravacao: fila?.gravacao ?? false,
         pesquisa: fila?.pesquisa ?? false,
         pesquisa_id: fila?.pesquisa_id ?? null,
+        transbordo_entrada: (fila?.transbordo_entrada as string) ?? "",
+        transbordo_destino: fila?.transbordo_destino ?? "",
       });
     }
   }, [open, fila]);
+
+  const [numExt = "", troncoExt = ""] =
+    form.transbordo_entrada === "externo" ? form.transbordo_destino.split("/") : ["", ""];
+
+  const isTransbordoValid = !form.transbordo_entrada
+    ? true
+    : form.transbordo_entrada === "externo"
+      ? Boolean(numExt.trim() && troncoExt.trim())
+      : Boolean(form.transbordo_destino.trim());
 
   const qc = useQueryClient();
   const createFn = useServerFn(createFila);
@@ -528,7 +570,11 @@ function FilaFormDialog({
         description: form.description,
         musiconhold: form.musiconhold,
         strategy: form.strategy as
-          "ringall" | "rrmemory" | "leastrecent" | "fewestcalls" | "random",
+          | "ringall"
+          | "rrmemory"
+          | "leastrecent"
+          | "fewestcalls"
+          | "random",
         timeout: Number(form.timeout) || 0,
         fila_timeout: Number(form.fila_timeout) || 0,
         retry: Number(form.retry) || 0,
@@ -536,6 +582,10 @@ function FilaFormDialog({
         gravacao: form.gravacao,
         pesquisa: form.pesquisa,
         pesquisa_id: form.pesquisa ? form.pesquisa_id : undefined,
+        transbordo_entrada: form.transbordo_entrada
+          ? (form.transbordo_entrada as TransbordoFilaTipo)
+          : null,
+        transbordo_destino: form.transbordo_entrada ? form.transbordo_destino.trim() : null,
       };
       return editing ? updateFn({ data: { name: fila!.name, ...body } }) : createFn({ data: body });
     },
@@ -563,6 +613,10 @@ function FilaFormDialog({
             e.preventDefault();
             if (!form.display_name) {
               toast.error("Atenção: insira o nome da fila antes de salvar.");
+              return;
+            }
+            if (!isTransbordoValid) {
+              toast.error("Atenção: preencha o destino do transbordo antes de salvar.");
               return;
             }
             mut.mutate();
@@ -659,6 +713,144 @@ function FilaFormDialog({
               </SelectContent>
             </Select>
           </div>
+
+            <div className="space-y-1">
+              <div className="flex items-center gap-1.5">
+                <Label>Transbordo de entrada</Label>
+                <FieldHelp text="Destino alternativo caso a fila atinja o tempo limite ou não haja agentes disponíveis." />
+              </div>
+              <Select
+                value={form.transbordo_entrada || "nenhum"}
+                onValueChange={(v) =>
+                  setForm({
+                    ...form,
+                    transbordo_entrada: v === "nenhum" ? "" : v,
+                    transbordo_destino: "",
+                  })
+                }
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Sem transbordo" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="nenhum">Sem transbordo</SelectItem>
+                  <SelectItem value="ramal">Ramal</SelectItem>
+                  <SelectItem value="fila">Fila</SelectItem>
+                  <SelectItem value="externo">Número Externo</SelectItem>
+                  <SelectItem value="integracao">Integração (WhatsApp / Webhook)</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+
+            {form.transbordo_entrada === "ramal" && (
+              <div className="space-y-1">
+                <Label>Ramal de destino *</Label>
+                <Select
+                  value={form.transbordo_destino}
+                  onValueChange={(v) => setForm({ ...form, transbordo_destino: v })}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione o ramal" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {ramais
+                      .filter((r) => Boolean(r.endpoint_id))
+                      .map((r) => (
+                        <SelectItem key={r.id} value={String(r.endpoint_id)}>
+                          {r.ramal_nome ? r.ramal_nome.replace(/-/g, " ") : "(sem nome)"} — {r.ramal}
+                        </SelectItem>
+                      ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {form.transbordo_entrada === "fila" && (
+              <div className="space-y-1">
+                <Label>Fila de destino *</Label>
+                <Select
+                  value={form.transbordo_destino}
+                  onValueChange={(v) => setForm({ ...form, transbordo_destino: v })}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione a fila" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {outrasFilas.map((item) => (
+                      <SelectItem key={item.name} value={item.name}>
+                        {item.display_name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
+            {form.transbordo_entrada === "externo" && (
+              <div className="grid grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <Label>Número externo *</Label>
+                  <Input
+                    placeholder="Ex: 27999999999"
+                    value={numExt}
+                    onChange={(e) => {
+                      const apenasDigitos = e.target.value.replace(/\D/g, "");
+                      setForm({
+                        ...form,
+                        transbordo_destino: troncoExt
+                          ? `${apenasDigitos}/${troncoExt}`
+                          : apenasDigitos,
+                      });
+                    }}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <Label>Tronco de saída *</Label>
+                  <Select
+                    value={troncoExt}
+                    onValueChange={(v) =>
+                      setForm({
+                        ...form,
+                        transbordo_destino: `${numExt}/${v}`,
+                      })
+                    }
+                  >
+                    <SelectTrigger>
+                      <SelectValue placeholder="Selecione o tronco" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {troncos.map((t: any) => (
+                        <SelectItem key={t.name} value={t.name}>
+                          {t.display_name || t.nome || t.name}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            )}
+
+            {form.transbordo_entrada === "integracao" && (
+              <div className="space-y-1">
+                <Label>Integração *</Label>
+                <Select
+                  value={form.transbordo_destino}
+                  onValueChange={(v) => setForm({ ...form, transbordo_destino: v })}
+                >
+                  <SelectTrigger>
+                    <SelectValue placeholder="Selecione a integração" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {integracoes.map((intg: any) => (
+                      <SelectItem key={intg.id} value={String(intg.id)}>
+                        {intg.nome}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            )}
+
           <div className="w-full flex items-center gap-2 rounded-md border p-3">
             <Switch
               checked={form.gravacao}
@@ -715,6 +907,7 @@ function FilaFormDialog({
               )}
             </div>
           )}
+
           <div className="grid grid-cols-3 gap-3 border-t pt-3">
             <div className="space-y-1">
               <div className="flex items-center gap-1.5">
@@ -773,6 +966,7 @@ function FilaFormDialog({
               />
             </div>
           </div>
+
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => setOpen(false)}>
               Cancelar
@@ -780,7 +974,7 @@ function FilaFormDialog({
             <Button
               type="submit"
               onClick={() => mut.mutate()}
-              disabled={mut.isPending || !form.display_name}
+              disabled={mut.isPending || !form.display_name || !isTransbordoValid}
             >
               {mut.isPending ? "Salvando…" : editing ? "Salvar" : "Criar"}
             </Button>

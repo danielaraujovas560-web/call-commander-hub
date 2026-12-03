@@ -4,6 +4,8 @@ import { requireAuth } from "@/lib/auth/require-auth";
 import { resolveTenantId } from "./tenant.server";
 import { authenticatedAgentFetch } from "./agent.server";
 
+export type TransbordoFilaTipo = "ramal" | "fila" | "externo" | "integracao";
+
 export interface Fila {
   name: string;
   display_name: string;
@@ -12,11 +14,16 @@ export interface Fila {
   strategy: string | null;
   ringinuse: "yes" | "no" | null;
   timeout: number | null;
+  fila_timeout?: number | null;
+  retry?: number | null;
   maxlen: number | null;
   musiconhold: string | null;
+  gravacao?: boolean;
   membros: number;
   pesquisa: boolean;
   pesquisa_id: number | null;
+  transbordo_entrada: TransbordoFilaTipo | null;
+  transbordo_destino: string | null;
 }
 
 export interface FilaAgente {
@@ -37,7 +44,7 @@ export interface FilaQueueConfig {
   maxlen: number | null;
 }
 
-const FilaInput = z.object({
+const FilaBaseSchema = z.object({
   tenant_id: z.number().int().positive().optional(),
   display_name: z.coerce.string().trim().min(1).max(120),
   description: z.coerce.string().trim().max(255).optional().or(z.literal("")),
@@ -53,11 +60,38 @@ const FilaInput = z.object({
   ativo: z.boolean().default(true),
   pesquisa: z.boolean().default(false),
   pesquisa_id: z.number().int().positive().optional(),
+  transbordo_entrada: z
+    .enum(["ramal", "fila", "externo", "integracao"])
+    .nullable()
+    .optional(),
+  transbordo_destino: z.string().trim().max(120).nullable().optional(),
 });
-const FilaUpdate = FilaInput.partial().extend({
-  name: z.string().min(1),
-  tenant_id: z.number().int().positive().optional(),
+
+const FilaInput = FilaBaseSchema.superRefine((val, ctx) => {
+  if (val.transbordo_entrada && !val.transbordo_destino) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["transbordo_destino"],
+      message: "Selecione ou informe o destino do transbordo.",
+    });
+  }
 });
+
+const FilaUpdate = FilaBaseSchema.partial()
+  .extend({
+    name: z.string().min(1),
+    tenant_id: z.number().int().positive().optional(),
+  })
+  .superRefine((val, ctx) => {
+    if (val.transbordo_entrada && !val.transbordo_destino) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["transbordo_destino"],
+        message: "Selecione ou informe o destino do transbordo.",
+      });
+    }
+  });
+
 const ToggleFilaAtivoInput = z.object({
   name: z.string().trim().min(1),
   tenant_id: z.number().int().positive().optional(),

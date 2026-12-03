@@ -21,6 +21,30 @@ async function ensureMoh(conn, tenant) {
 }
 
 const QUEUE_STRATEGIES = ["ringall", "rrmemory", "leastrecent", "fewestcalls", "random"];
+const TRANSBORDO_TIPOS = ["ramal", "fila", "externo", "integracao"];
+
+function parseTransbordo(entradaRaw, destinoRaw) {
+  if (entradaRaw === undefined && destinoRaw === undefined) {
+    return { provided: false, entrada: null, destino: null };
+  }
+
+  const raw = String(entradaRaw || "").trim().toLowerCase();
+  if (!raw) {
+    return { provided: true, entrada: null, destino: null };
+  }
+
+  const entrada = raw === "integração" ? "integracao" : raw;
+  if (!TRANSBORDO_TIPOS.includes(entrada)) {
+    throw new Error("Tipo de transbordo inválido.");
+  }
+
+  const destino = String(destinoRaw || "").trim();
+  if (!destino) {
+    throw new Error("Destino do transbordo é obrigatório quando o transbordo está ativo.");
+  }
+
+  return { provided: true, entrada, destino };
+}
 
 router.get("/filas", async (req, res) => {
   const tenant = req.tenantId;
@@ -29,6 +53,7 @@ router.get("/filas", async (req, res) => {
     const [rows] = await pool.query(
       `SELECT f.name, f.display_name, f.fila_timeout, f.description, f.gravacao,
               f.pesquisa, f.pesquisa_id, f.ativo,
+              f.transbordo_entrada, f.transbordo_destino,
               q.strategy, q.timeout, q.ringinuse, q.retry, q.maxlen, q.musiconhold,
               (SELECT COUNT(*) FROM filas_agentes fa
                  WHERE fa.tenant_id = f.tenant_id AND fa.queue = f.name) AS membros
@@ -67,6 +92,8 @@ router.post("/filas", async (req, res) => {
     ativo = true,
     pesquisa = false,
     pesquisa_id,
+    transbordo_entrada,
+    transbordo_destino,
   } = req.body || {};
   if (!display_name) {
     return res.status(400).json({ error: "display_name obrigatório" });
@@ -74,6 +101,14 @@ router.post("/filas", async (req, res) => {
   if (!QUEUE_STRATEGIES.includes(strategy)) {
     return res.status(400).json({ error: "Estratégia inválida" });
   }
+
+  let transbordo;
+  try {
+    transbordo = parseTransbordo(transbordo_entrada, transbordo_destino);
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+
   const slug = slugName(display_name);
   const name = `q${tenant}-${slug}`;
   const pesquisaInt = pesquisa ? 1 : 0;
@@ -91,11 +126,19 @@ router.post("/filas", async (req, res) => {
       return res.status(409).json({ error: "Já existe uma fila com esse nome neste tenant." });
     }
 
+    if (transbordo.entrada === "fila" && transbordo.destino === name) {
+      await conn.rollback();
+      return res.status(400).json({ error: "Uma fila não pode transbordar para ela mesma." });
+    }
+
     await ensureMoh(conn, tenant);
 
     await conn.query(
-      `INSERT INTO filas (tenant_id, name, display_name, fila_timeout, description, gravacao, ativo, pesquisa, pesquisa_id)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO filas (
+         tenant_id, name, display_name, fila_timeout, description, gravacao, ativo,
+         pesquisa, pesquisa_id, transbordo_entrada, transbordo_destino
+       )
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         String(tenant),
         name,
@@ -106,6 +149,8 @@ router.post("/filas", async (req, res) => {
         ativo ? 1 : 0,
         pesquisaInt,
         pesquisaIdVal,
+        transbordo.entrada,
+        transbordo.destino,
       ],
     );
 
@@ -125,7 +170,6 @@ router.post("/filas", async (req, res) => {
 
     await conn.commit();
     await amiQueueReloadParameters(name);
-    // Gestão de agentes (filas_agentes + QueueAdd) fica para a próxima etapa.
     res.json({ ok: true, name });
   } catch (e) {
     await conn.rollback();
@@ -152,10 +196,20 @@ router.put("/filas/:name", async (req, res) => {
     ativo,
     pesquisa,
     pesquisa_id,
+    transbordo_entrada,
+    transbordo_destino,
   } = req.body || {};
   if (strategy !== undefined && !QUEUE_STRATEGIES.includes(strategy)) {
     return res.status(400).json({ error: "Estratégia inválida" });
   }
+
+  let transbordo;
+  try {
+    transbordo = parseTransbordo(transbordo_entrada, transbordo_destino);
+  } catch (err) {
+    return res.status(400).json({ error: err.message });
+  }
+
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
@@ -185,6 +239,18 @@ router.put("/filas/:name", async (req, res) => {
       }
     }
 
+    const finalTransbordoEntrada = transbordo.provided
+      ? transbordo.entrada
+      : f.transbordo_entrada;
+    const finalTransbordoDestino = transbordo.provided
+      ? transbordo.destino
+      : f.transbordo_destino;
+
+    if (finalTransbordoEntrada === "fila" && finalTransbordoDestino === newName) {
+      await conn.rollback();
+      return res.status(400).json({ error: "Uma fila não pode transbordar para ela mesma." });
+    }
+
     let pesquisaIntUpdate = f.pesquisa;
     let pesquisaIdUpdate = f.pesquisa_id;
     if (pesquisa !== undefined) {
@@ -196,7 +262,7 @@ router.put("/filas/:name", async (req, res) => {
 
     await conn.query(
       `UPDATE filas SET display_name = ?, fila_timeout = ?, description = ?, gravacao = ?, ativo = ?, name = ?,
-                        pesquisa = ?, pesquisa_id = ?
+                        pesquisa = ?, pesquisa_id = ?, transbordo_entrada = ?, transbordo_destino = ?
         WHERE name = ? AND tenant_id = ?`,
       [
         newDisplay,
@@ -207,6 +273,8 @@ router.put("/filas/:name", async (req, res) => {
         newName,
         pesquisaIntUpdate,
         pesquisaIdUpdate,
+        finalTransbordoEntrada,
+        finalTransbordoDestino,
         oldName,
         String(tenant),
       ],
@@ -223,6 +291,11 @@ router.put("/filas/:name", async (req, res) => {
         tenant,
         oldName,
       ]);
+      await conn.query(
+        `UPDATE filas SET transbordo_destino = ?
+          WHERE tenant_id = ? AND transbordo_entrada = 'fila' AND transbordo_destino = ?`,
+        [newName, String(tenant), oldName],
+      );
     }
 
     if (strategy !== undefined || timeout !== undefined) {
@@ -258,9 +331,7 @@ router.put("/filas/:name", async (req, res) => {
     await conn.commit();
 
     if (nameChanged) {
-      // descarrega a fila com o nome antigo (não existe mais na realtime source)...
       await amiQueueReloadParameters(oldName);
-      // ...e carrega com o nome novo.
       await amiQueueReloadParameters(newName);
     } else {
       await amiQueueReloadParameters(newName);
@@ -307,8 +378,15 @@ router.delete("/filas/:name", async (req, res) => {
       await conn.rollback();
       return res.status(409).json({ error: "Fila selecionada em regra de horário" });
     }
-    // Remove os agentes da fila ainda ativa no Asterisk (antes de apagar do
-    // banco), para não deixar membros "fantasma" na memória.
+    const [rows3] = await conn.query(
+      `SELECT name FROM filas WHERE tenant_id = ? AND transbordo_entrada = 'fila' AND transbordo_destino = ?`,
+      [String(tenant), name],
+    );
+    if (rows3.length > 0) {
+      await conn.rollback();
+      return res.status(409).json({ error: "Fila selecionada como transbordo em outra fila" });
+    }
+
     const [agentes] = await conn.query(
       `SELECT interface FROM filas_agentes WHERE tenant_id = ? AND queue = ?`,
       [tenant, name],

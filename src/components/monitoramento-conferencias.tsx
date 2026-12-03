@@ -68,7 +68,7 @@ function Sala({
   canalPendente?: string;
   monitorAtivo: boolean;
 }) {
-  const [expandida, setExpandida] = useState(true);
+  const [expandida, setExpandida] = useState(false);
   const falando = sala.participantes.filter(p => p.falando).length;
   const mutados = sala.participantes.filter(p => p.mutado).length;
   const titulo = nome?.trim() || (sala.tipo === "CHAMADA" ? "Conferência temporária" : `Conferência ${sala.conferenciaId}`);

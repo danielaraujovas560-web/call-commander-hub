@@ -6,7 +6,7 @@ import { authenticatedAgentFetch } from "./agent.server";
 
 export interface RoteamentoItem {
   numero: string;
-  whatsapp_config_id: number | null;
+  integracao_id: number | null;
   tipo_destino: string;
   destino: string;
   descricao: string | null;
@@ -29,7 +29,7 @@ export const listRoteamento = createServerFn({ method: "GET" })
 
 const RoteamentoInput = z.object({
   tenant_id: z.number().int().positive().optional(),
-  whatsapp_config_id: z.number().int().positive().nullable().optional(),
+  integracao_id: z.number().int().positive().nullable().optional(),
   numero: z.string().min(1),
   tipo_destino: z.enum(["RAMAL", "FILA", "URA", "EXTERNO", "REGRA_HORARIO", "AUDIO"]),
   destino: z.coerce.string().trim().min(1).max(50),
@@ -59,11 +59,15 @@ export const updateRoteamento = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
     const { numeroAtual, tenant_id: _i, ...body } = data;
-    return await authenticatedAgentFetch<{ ok: true }>(context, `/roteamento/${encodeURIComponent(numeroAtual)}`, {
-      method: "PUT",
-      tenantId,
-      body,
-    });
+    return await authenticatedAgentFetch<{ ok: true }>(
+      context,
+      `/roteamento/${encodeURIComponent(numeroAtual)}`,
+      {
+        method: "PUT",
+        tenantId,
+        body,
+      },
+    );
   });
 
 export const deleteRoteamento = createServerFn({ method: "POST" })

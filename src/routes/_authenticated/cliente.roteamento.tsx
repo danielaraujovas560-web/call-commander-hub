@@ -15,11 +15,6 @@ import {
   GitBranch,
   MessageCircle,
   Loader2,
-  Hash,
-  Webhook,
-  FileText,
-  ArrowRightLeft,
-  Save,
 } from "lucide-react";
 import {
   listRoteamento,
@@ -28,6 +23,7 @@ import {
   deleteRoteamento,
   type RoteamentoItem,
 } from "@/lib/roteamento.functions";
+import { listIntegracoes, type IntegracoesItem } from "@/lib/integracoes.functions";
 import { listUraDestinos } from "@/lib/uras.functions.ts";
 import {
   DestinoPicker,
@@ -43,6 +39,13 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import {
   Table,
   TableBody,
@@ -71,8 +74,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { useClienteContext } from "@/context/cliente-context";
 
-// Roteamento pode apontar para qualquer ação (inclui HORARIO_ATENDIMENTO
-// para redirecionar a chamada pra regra que decide dentro/fora).
 const ACOES_ROTEAMENTO = [
   { value: "RAMAL", label: "Ramal" },
   { value: "FILA", label: "Fila" },
@@ -82,10 +83,14 @@ const ACOES_ROTEAMENTO = [
   { value: "AUDIO", label: "Áudio" },
 ] as const;
 
-const ACOES_ROTEAMENTO_VALUES = ACOES_ROTEAMENTO.map((a) => a.value);
-
 function getAcaoLabel(tipo: string): string {
   return ACOES_ROTEAMENTO.find((a) => a.value === tipo)?.label ?? tipo;
+}
+
+function getProviderShort(provider: string): string {
+  if (provider === "baileys") return "Baileys";
+  if (provider === "webhook") return "Webhook";
+  return "Meta";
 }
 
 export const Route = createFileRoute("/_authenticated/cliente/roteamento")({
@@ -94,7 +99,7 @@ export const Route = createFileRoute("/_authenticated/cliente/roteamento")({
 });
 
 function RoteamentoPage() {
-  const { tenantId, cliente } = useClienteContext();
+  const { tenantId } = useClienteContext();
   const qc = useQueryClient();
   const fn = useServerFn(listRoteamento);
   const { data, isLoading, error, refetch, isFetching } = useQuery({
@@ -102,6 +107,16 @@ function RoteamentoPage() {
     queryFn: () => fn({ data: { tenant_id: tenantId } }),
     enabled: !!tenantId,
   });
+
+  const integracoesFn = useServerFn(listIntegracoes);
+  const { data: integracoesData } = useQuery({
+    queryKey: ["integracoes", tenantId],
+    queryFn: () => integracoesFn({ data: { tenant_id: tenantId } }),
+    enabled: !!tenantId,
+  });
+  const integracoes = integracoesData?.integracoes ?? [];
+  const integracoesMap = new Map(integracoes.map((i) => [Number(i.id), i]));
+
   const rows = data?.roteamento ?? [];
   const [editing, setEditing] = useState<RoteamentoItem | null>(null);
   const [busca, setBusca] = useState("");
@@ -119,6 +134,7 @@ function RoteamentoPage() {
     onSuccess: () => {
       toast.success("Roteamento removido");
       qc.invalidateQueries({ queryKey: ["roteamento", tenantId] });
+      qc.invalidateQueries({ queryKey: ["integracoes", tenantId] });
     },
     onError: (e: Error) => toast.error(e.message),
   });
@@ -138,7 +154,7 @@ function RoteamentoPage() {
         .toLowerCase()
         .includes(termo),
   );
-  const totalIntegrados = rows.filter((r) => r.whatsapp_config_id != null).length;
+  const totalIntegrados = rows.filter((r) => r.integracao_id != null).length;
   const totalTipos = new Set(rows.map((r) => r.tipo_destino)).size;
 
   return (
@@ -163,13 +179,15 @@ function RoteamentoPage() {
           >
             <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
           </Button>
-          {!!tenantId && <RoteamentoFormDialog tenantId={tenantId} />}
+          {!!tenantId && (
+            <RoteamentoFormDialog tenantId={tenantId} integracoes={integracoes} />
+          )}
         </div>
       </div>
 
       <div className="grid gap-4 md:grid-cols-3">
         <Card>
-          <CardContent className="flex items-center justify-between pt-6 p-4">
+          <CardContent className="flex items-center justify-between p-4 pt-6">
             <div>
               <p className="text-sm text-muted-foreground">Roteamentos</p>
               <p className="text-3xl font-bold">{rows.length}</p>
@@ -178,7 +196,7 @@ function RoteamentoPage() {
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="flex items-center justify-between pt-6 p-4">
+          <CardContent className="flex items-center justify-between p-4 pt-6">
             <div>
               <p className="text-sm text-muted-foreground">Com integração</p>
               <p className="text-3xl font-bold">{totalIntegrados}</p>
@@ -187,7 +205,7 @@ function RoteamentoPage() {
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="flex items-center justify-between pt-6 p-4">
+          <CardContent className="flex items-center justify-between p-4 pt-6">
             <div>
               <p className="text-sm text-muted-foreground">Tipos de destino em uso</p>
               <p className="text-3xl font-bold">{totalTipos}</p>
@@ -235,7 +253,7 @@ function RoteamentoPage() {
                     <TableHead>Descrição</TableHead>
                     <TableHead>Tipo</TableHead>
                     <TableHead>Destino</TableHead>
-                    <TableHead>Integração</TableHead>
+                    <TableHead>Integração (Fallback)</TableHead>
                     <TableHead className="text-right">Ações</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -261,37 +279,52 @@ function RoteamentoPage() {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    filteredRows.map((r) => (
-                      <TableRow key={r.numero} className="hover:bg-muted/30">
-                        <TableCell className="whitespace-nowrap font-mono font-medium">
-                          {r.numero}
-                        </TableCell>
-                        <TableCell className="max-w-64 truncate" title={r.descricao ?? undefined}>
-                          {r.descricao || <span className="text-muted-foreground">—</span>}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant="outline">{getAcaoLabel(r.tipo_destino)}</Badge>
-                        </TableCell>
-                        <TableCell>
-                          {renderDestinoLabel(destinos, r.tipo_destino, r.destino)}
-                        </TableCell>
-                        <TableCell>
-                          <Badge variant={r.whatsapp_config_id != null ? "default" : "secondary"}>
-                            {r.whatsapp_config_id != null ? "Vinculada" : "Nenhuma"}
-                          </Badge>
-                        </TableCell>
-                        <TableCell className="text-right">
-                          <div className="flex justify-end gap-1">
-                            <Button
-                              variant="ghost"
-                              size="icon"
-                              title="Editar roteamento"
-                              aria-label={`Editar roteamento ${r.numero}`}
-                              onClick={() => setEditing(r)}
-                            >
-                              <Pencil className="h-4 w-4" />
-                            </Button>
-                            {(
+                    filteredRows.map((r) => {
+                      const intVinculada =
+                        r.integracao_id != null
+                          ? integracoesMap.get(Number(r.integracao_id))
+                          : undefined;
+
+                      return (
+                        <TableRow key={r.numero} className="hover:bg-muted/30">
+                          <TableCell className="whitespace-nowrap font-mono font-medium">
+                            {r.numero}
+                          </TableCell>
+                          <TableCell className="max-w-64 truncate" title={r.descricao ?? undefined}>
+                            {r.descricao || <span className="text-muted-foreground">—</span>}
+                          </TableCell>
+                          <TableCell>
+                            <Badge variant="outline">{getAcaoLabel(r.tipo_destino)}</Badge>
+                          </TableCell>
+                          <TableCell>
+                            {renderDestinoLabel(destinos, r.tipo_destino, r.destino)}
+                          </TableCell>
+                          <TableCell>
+                            {intVinculada ? (
+                              <Badge variant="default" className="gap-1.5">
+                                {intVinculada.nome} (
+                                {getProviderShort(
+                                  intVinculada.provider ?? intVinculada.provedor,
+                                )}
+                                )
+                              </Badge>
+                            ) : r.integracao_id != null ? (
+                              <Badge variant="outline">#{r.integracao_id}</Badge>
+                            ) : (
+                              <Badge variant="secondary">Nenhuma</Badge>
+                            )}
+                          </TableCell>
+                          <TableCell className="text-right">
+                            <div className="flex justify-end gap-1">
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                title="Editar roteamento"
+                                aria-label={`Editar roteamento ${r.numero}`}
+                                onClick={() => setEditing(r)}
+                              >
+                                <Pencil className="h-4 w-4" />
+                              </Button>
                               <AlertDialog>
                                 <AlertDialogTrigger asChild>
                                   <Button
@@ -323,11 +356,11 @@ function RoteamentoPage() {
                                   </AlertDialogFooter>
                                 </AlertDialogContent>
                               </AlertDialog>
-                            )}
-                          </div>
-                        </TableCell>
-                      </TableRow>
-                    ))
+                            </div>
+                          </TableCell>
+                        </TableRow>
+                      );
+                    })
                   )}
                 </TableBody>
               </Table>
@@ -344,6 +377,7 @@ function RoteamentoPage() {
       {editing && (
         <RoteamentoFormDialog
           tenantId={tenantId}
+          integracoes={integracoes}
           item={editing}
           open
           onOpenChange={(v) => !v && setEditing(null)}
@@ -355,11 +389,13 @@ function RoteamentoPage() {
 
 function RoteamentoFormDialog({
   tenantId,
+  integracoes,
   item,
   open: co,
   onOpenChange,
 }: {
   tenantId: number;
+  integracoes: IntegracoesItem[];
   item?: RoteamentoItem;
   open?: boolean;
   onOpenChange?: (v: boolean) => void;
@@ -370,8 +406,8 @@ function RoteamentoFormDialog({
   const editing = !!item;
 
   const [numero, setNumero] = useState<string>(item?.numero ? String(item.numero) : "");
-  const [whatsConfig, setWhatsConfig] = useState<number | null>(
-    item?.whatsapp_config_id != null ? Number(item.whatsapp_config_id) : null,
+  const [integracaoId, setIntegracaoId] = useState<number | null>(
+    item?.integracao_id != null ? Number(item.integracao_id) : null,
   );
   const [dest, setDest] = useState<DestinoValue>(
     item ? parseDestinoFromBackend(item.tipo_destino, item.destino) : { ...emptyDestino },
@@ -380,7 +416,7 @@ function RoteamentoFormDialog({
 
   useEffect(() => {
     if (open) {
-      setWhatsConfig(item?.whatsapp_config_id != null ? Number(item.whatsapp_config_id) : null);
+      setIntegracaoId(item?.integracao_id != null ? Number(item.integracao_id) : null);
       setNumero(item?.numero ? String(item.numero) : "");
       setDest(
         item ? parseDestinoFromBackend(item.tipo_destino, item.destino) : { ...emptyDestino },
@@ -397,24 +433,25 @@ function RoteamentoFormDialog({
     mutationFn: () => {
       const body = {
         tenant_id: tenantId,
-        whatsapp_config_id: whatsConfig,
+        integracao_id: integracaoId,
         numero: numero,
         tipo_destino: dest.tipo as Exclude<DestinoTipo, "INTERNO">,
         destino: buildDestinoForBackend(dest),
         descricao: descricao,
       };
-return editing
-  ? updateFn({
-      data: {
-        ...body,
-        numeroAtual: item!.numero,
-      },
-    })
-  : createFn({ data: body });
+      return editing
+        ? updateFn({
+            data: {
+              ...body,
+              numeroAtual: item!.numero,
+            },
+          })
+        : createFn({ data: body });
     },
     onSuccess: () => {
       toast.success(editing ? "Roteamento atualizado" : "Roteamento criado");
       qc.invalidateQueries({ queryKey: ["roteamento", tenantId] });
+      qc.invalidateQueries({ queryKey: ["integracoes", tenantId] });
       setOpen(false);
     },
     onError: (e: Error) => toast.error(e.message),
@@ -436,36 +473,81 @@ return editing
           <DialogTitle>{editing ? "Editar roteamento" : "Novo roteamento"}</DialogTitle>
           <DialogDescription>Configure o número e o destino das chamadas.</DialogDescription>
         </DialogHeader>
-        <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); if (!disabled && !mut.isPending) mut.mutate(); }}>
+        <form
+          className="space-y-4"
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!disabled && !mut.isPending) mut.mutate();
+          }}
+        >
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <div className="flex items-center gap-1.5">
                 <Label htmlFor="roteamento-numero">Número *</Label>
                 <FieldHelp text="Número utilizado nesta configuração." />
               </div>
-              <Input id="roteamento-numero" value={numero} onChange={(e) => setNumero(e.target.value.replace(/\\D/g, ""))} placeholder="Ex.: 2733334444" inputMode="numeric" className="font-mono" />
+              <Input
+                id="roteamento-numero"
+                value={numero}
+                onChange={(e) => setNumero(e.target.value.replace(/\D/g, ""))}
+                placeholder="Ex.: 2733334444"
+                inputMode="numeric"
+                className="font-mono"
+              />
             </div>
+
             <div className="space-y-1.5">
               <div className="flex items-center gap-1.5">
-                <Label htmlFor="roteamento-webhook">WebHook</Label>
-                <FieldHelp text="ID da integração vinculada a este roteamento." />
+                <Label htmlFor="roteamento-integracao">Integração (Fallback)</Label>
+                <FieldHelp text="Canal acionado se ninguém atender a ligação neste número." />
               </div>
-              <Input id="roteamento-webhook" type="number" value={whatsConfig ?? ""} onChange={(e) => setWhatsConfig(e.target.value === "" ? null : Number(e.target.value))} placeholder="ID do WebHook" />
+              <Select
+                value={integracaoId != null ? String(integracaoId) : "none"}
+                onValueChange={(val) => setIntegracaoId(val === "none" ? null : Number(val))}
+              >
+                <SelectTrigger id="roteamento-integracao">
+                  <SelectValue placeholder="Selecione uma integração" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="none">Nenhuma</SelectItem>
+                  {integracoes.map((int) => (
+                    <SelectItem key={int.id} value={String(int.id)}>
+                      #{int.id} · {int.nome} ({getProviderShort(int.provider ?? int.provedor)})
+                      {!int.ativo ? " [Inativa]" : ""}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
             </div>
           </div>
+
           <div className="space-y-2">
             <Label>Destino das chamadas *</Label>
-            <DestinoPicker tenantId={tenantId} value={dest} onChange={setDest} allow={ACOES_ROTEAMENTO} />
+            <DestinoPicker
+              tenantId={tenantId}
+              value={dest}
+              onChange={setDest}
+              allow={ACOES_ROTEAMENTO}
+            />
           </div>
+
           <div className="space-y-1.5">
             <div className="flex items-center gap-1.5">
               <Label htmlFor="roteamento-descricao">Descrição</Label>
               <FieldHelp text="Descrição opcional para identificar o roteamento na listagem." />
             </div>
-            <Input id="roteamento-descricao" value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Entrada principal da empresa" />
+            <Input
+              id="roteamento-descricao"
+              value={descricao}
+              onChange={(e) => setDescricao(e.target.value)}
+              placeholder="Ex.: Entrada principal da empresa"
+            />
           </div>
+
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
+            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+              Cancelar
+            </Button>
             <Button type="submit" disabled={disabled || mut.isPending}>
               {mut.isPending ? "Salvando…" : editing ? "Salvar" : "Criar"}
             </Button>
