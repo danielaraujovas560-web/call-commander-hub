@@ -38,3 +38,4 @@ dist-ssr
 src/routeTree.gen.ts
 .config_firebase
 pabx-agent/secrets/
+.baileys-sessions/
