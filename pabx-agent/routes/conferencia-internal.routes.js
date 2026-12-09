@@ -10,14 +10,23 @@ module.exports = function registrarConferenciasInternas(router, internalOnly) {
   router.post("/api/internal/conferencias/temporaria", internalOnly, async (req, res) => {
     try {
       const { tenantId, canalOrigem, canalDestino, endpointConvidado } = req.body || {};
-      const resultado = await temporaria.iniciar({ tenantId, canalOrigem, canalDestino, endpointConvidado });
+      const resultado = await temporaria.iniciar({
+        tenantId,
+        canalOrigem,
+        canalDestino,
+        endpointConvidado,
+      });
       return res.status(202).json({ ok: true, ...resultado });
     } catch (err) {
       console.error("[CONF TEMP][INICIAR]", err);
       if (/AMI indisponível/.test(err.message)) {
         return res.status(503).json({ ok: false, error: "AMI indisponível" });
       }
-      if (/inválidos|não pertence|não confere|mesma bridge|atendidos|ligação|dois canais|mesmo linkedid|convertida|ativo/i.test(err.message)) {
+      if (
+        /inválidos|não pertence|não confere|mesma bridge|atendidos|ligação|dois canais|mesmo linkedid|convertida|ativo/i.test(
+          err.message,
+        )
+      ) {
         return res.status(409).json({ ok: false, error: err.message });
       }
       return res.status(500).json({ ok: false, error: "Falha ao criar conferência" });

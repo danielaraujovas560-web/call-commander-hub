@@ -1,9 +1,5 @@
 const fs = require("node:fs");
-const {
-  initializeApp,
-  cert,
-  getApps
-} = require("firebase-admin/app");
+const { initializeApp, cert, getApps } = require("firebase-admin/app");
 
 const { getMessaging } = require("firebase-admin/messaging");
 
@@ -25,21 +21,15 @@ function iniciarFirebase(brand = "invertus") {
   }
 
   // Invertus continua como aplicação padrão.
-  const nomeApp = brand === "invertus"
-    ? "[DEFAULT]"
-    : brand;
+  const nomeApp = brand === "invertus" ? "[DEFAULT]" : brand;
 
-  const existente = getApps().find(
-    app => app.name === nomeApp
-  );
+  const existente = getApps().find((app) => app.name === nomeApp);
 
   if (existente) {
     return getMessaging(existente);
   }
 
-  const json = JSON.parse(
-    fs.readFileSync(caminho, "utf8")
-  );
+  const json = JSON.parse(fs.readFileSync(caminho, "utf8"));
 
   if (!json.project_id || !json.client_email || !json.private_key) {
     throw new Error(`Credencial Firebase incompleta: ${brand}`);
@@ -47,16 +37,14 @@ function iniciarFirebase(brand = "invertus") {
 
   const options = {
     credential: cert(json),
-    projectId: json.project_id
+    projectId: json.project_id,
   };
 
-  const app = brand === "invertus"
-    ? initializeApp(options)
-    : initializeApp(options, brand);
+  const app = brand === "invertus" ? initializeApp(options) : initializeApp(options, brand);
 
   console.log("[FCM] Projeto inicializado:", {
     brand,
-    projectId: json.project_id
+    projectId: json.project_id,
   });
 
   return getMessaging(app);
@@ -73,17 +61,17 @@ async function enviarPushTeste(token, brand = "invertus") {
     token: token.trim(),
     data: {
       type: "test",
-      source: brand
+      source: brand,
     },
     android: {
       priority: "high",
-      ttl: 30000
-    }
+      ttl: 30000,
+    },
   });
 
   console.log("[FCM] Mensagem enviada:", {
     brand,
-    messageId
+    messageId,
   });
 
   return messageId;
@@ -91,5 +79,5 @@ async function enviarPushTeste(token, brand = "invertus") {
 
 module.exports = {
   iniciarFirebase,
-  enviarPushTeste
+  enviarPushTeste,
 };

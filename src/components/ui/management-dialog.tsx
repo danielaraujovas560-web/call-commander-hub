@@ -42,10 +42,7 @@ export const ManagementDialogFooter = ({
   ...props
 }: React.HTMLAttributes<HTMLDivElement>) => (
   <BaseDialogFooter
-    className={cn(
-      "flex flex-row flex-wrap items-center justify-end gap-2 sm:space-x-0",
-      className,
-    )}
+    className={cn("flex flex-row flex-wrap items-center justify-end gap-2 sm:space-x-0", className)}
     {...props}
   />
 );
@@ -96,9 +93,7 @@ export const ManagementDialogContent = React.forwardRef<
   const body = nodes.filter((_, i) => i !== headerIndex && i !== directFooterIndex);
 
   const directForm =
-    body.length === 1 &&
-    React.isValidElement<FormProps>(body[0]) &&
-    body[0].type === "form"
+    body.length === 1 && React.isValidElement<FormProps>(body[0]) && body[0].type === "form"
       ? (body[0] as React.ReactElement<FormProps>)
       : null;
 

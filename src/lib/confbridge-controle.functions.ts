@@ -19,18 +19,24 @@ export const listarCatalogoConferencias = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
     return authenticatedAgentFetch<{ conferencias: CatalogoConferencia[] }>(
-      context, "/conferencias-controle/catalogo", { tenantId },
+      context,
+      "/conferencias-controle/catalogo",
+      { tenantId },
     );
   });
 
 export const alterarMuteConfbridge = createServerFn({ method: "POST" })
   .middleware([requireAuth])
-  .validator((data: unknown) => tenantSchema.extend({
-    id: z.number().int().positive(),
-    tipo: z.enum(["INTERNA", "CHAMADA"]),
-    canal: z.string().min(1),
-    mutado: z.boolean(),
-  }).parse(data))
+  .validator((data: unknown) =>
+    tenantSchema
+      .extend({
+        id: z.number().int().positive(),
+        tipo: z.enum(["INTERNA", "CHAMADA"]),
+        canal: z.string().min(1),
+        mutado: z.boolean(),
+      })
+      .parse(data),
+  )
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
     return authenticatedAgentFetch<{ ok: true; mutado: boolean }>(

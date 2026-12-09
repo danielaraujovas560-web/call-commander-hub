@@ -15,7 +15,11 @@ import {
 } from "lucide-react";
 import { ToggleAtivoBadge } from "@/components/toggle-ativo-badge";
 
-import { listConfiguracoes, updateConfiguracoes } from "@/lib/configuracoes.functions";
+import {
+  listConfiguracoes,
+  updateConfiguracoes,
+  type JsonValue,
+} from "@/lib/configuracoes.functions";
 
 export const Route = createFileRoute("/_authenticated/admin/configuracoes")({
   head: () => ({
@@ -48,7 +52,7 @@ function ConfigPage() {
   const moduloSatisfacao = getConfig("modulos.pesquisa_satisfacao");
   const moduloCdr = getConfig("modulos.cdr_csv");
 
-  const isEnabled = (value?: string) => value === "true";
+  const isEnabled = (value?: JsonValue) => value === "true";
 
   const qc = useQueryClient();
 
@@ -118,7 +122,7 @@ function ConfigPage() {
                 <ConfigRow
                   title="Tentativas antes do bloqueio"
                   description={maxAuthFailures?.descricao}
-                  value={maxAuthFailures?.valor ?? "—"}
+                  value={String(maxAuthFailures?.valor ?? "—")}
                   badge="Padrão"
                 />
 
@@ -174,7 +178,7 @@ function ConfigPage() {
                 onToggle={() => {
                   toggleConfigMut.mutate({
                     chave: "modulos.pesquisa_satisfacao",
-                    valor: !isEnabled(moduloSatisfacao.valor),
+                    valor: !isEnabled(moduloSatisfacao?.valor),
                   });
                 }}
               />
@@ -211,7 +215,7 @@ function ConfigRow({
   badge,
 }: {
   title: string;
-  description?: string;
+  description?: string | null;
   value: string;
   status?: boolean;
   badge?: string;

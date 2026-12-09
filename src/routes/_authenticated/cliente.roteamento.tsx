@@ -157,6 +157,8 @@ function RoteamentoPage() {
   const totalIntegrados = rows.filter((r) => r.integracao_id != null).length;
   const totalTipos = new Set(rows.map((r) => r.tipo_destino)).size;
 
+  if (!tenantId) return null;
+
   return (
     <div className="space-y-4 p-2 md:p-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -179,9 +181,7 @@ function RoteamentoPage() {
           >
             <RefreshCw className={`h-4 w-4 ${isFetching ? "animate-spin" : ""}`} />
           </Button>
-          {!!tenantId && (
-            <RoteamentoFormDialog tenantId={tenantId} integracoes={integracoes} />
-          )}
+          {!!tenantId && <RoteamentoFormDialog tenantId={tenantId} integracoes={integracoes} />}
         </div>
       </div>
 
@@ -303,10 +303,7 @@ function RoteamentoPage() {
                             {intVinculada ? (
                               <Badge variant="default" className="gap-1.5">
                                 {intVinculada.nome} (
-                                {getProviderShort(
-                                  intVinculada.provider ?? intVinculada.provedor,
-                                )}
-                                )
+                                {getProviderShort(intVinculada.provider ?? intVinculada.provedor)})
                               </Badge>
                             ) : r.integracao_id != null ? (
                               <Badge variant="outline">#{r.integracao_id}</Badge>

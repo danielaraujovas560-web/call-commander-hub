@@ -12,6 +12,8 @@ export type Cliente = {
   email: string;
   login: string | null;
   quantidade_ramais: number;
+  quantidade_filas?: number;
+  quantidade_uras?: number;
   ativo: boolean;
   created_at: string;
   updated_at: string;
@@ -138,12 +140,12 @@ export const getDailyCallSummary = createServerFn({
 
     return await agentFetch<{
       ok: boolean;
-      summary: {
+      today: {
         total: number | string;
         duracao_total: number | string;
         duracao_media: number | string;
       };
-      rows: {
+      calls: {
         tipo_chamada: string;
         status: string;
         quantidade: number | string;

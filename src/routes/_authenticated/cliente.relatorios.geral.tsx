@@ -60,8 +60,6 @@ function Page() {
   });
   const rows = useMemo(() => {
     if (Array.isArray(data?.rows)) return data.rows;
-    if (Array.isArray(data?.data)) return data.data;
-    if (Array.isArray(data)) return data;
     return [];
   }, [data]);
 

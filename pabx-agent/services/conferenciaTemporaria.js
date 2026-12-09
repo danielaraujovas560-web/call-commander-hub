@@ -3,13 +3,7 @@
 // Primeira etapa: convidados INTERNOS, sem originar por tronco.
 
 const db = require("../config/db");
-const {
-  amiAction,
-  amiReady,
-  nextActionId,
-  onAmiEvent,
-  onConferenceEvent,
-} = require("../ami");
+const { amiAction, amiReady, nextActionId, onAmiEvent, onConferenceEvent } = require("../ami");
 
 const chamadasEmTransicao = new Set();
 const pendentes = new Map();
@@ -93,8 +87,11 @@ async function validarLigacao(tenantId, origem, destino = null) {
     throw new Error("Essa chamada já está dentro de uma conferência");
   }
   const outro = p2 || membros.find((c) => campo(c, "Channel") !== origem);
-  if (!outro || !checkPjsipChannel(String(campo(outro, "Channel"))) ||
-      String(campo(outro, "BridgeId")) !== bridge1) {
+  if (
+    !outro ||
+    !checkPjsipChannel(String(campo(outro, "Channel"))) ||
+    String(campo(outro, "BridgeId")) !== bridge1
+  ) {
     throw new Error("O outro canal não é um PJSIP válido na mesma bridge");
   }
   if (destino && String(campo(outro, "Channel")) !== destino) {
@@ -154,7 +151,10 @@ function observarConvite({ sala, endpoint, actionId, timeoutMs = 45000 }) {
       if (canal.startsWith(`PJSIP/${endpoint}-`)) terminar(null, canal);
     }
   });
-  timer = setTimeout(() => terminar(new Error("Tempo limite aguardando convidado entrar na sala")), timeoutMs);
+  timer = setTimeout(
+    () => terminar(new Error("Tempo limite aguardando convidado entrar na sala")),
+    timeoutMs,
+  );
   return { promise, cancelar: (erro) => terminar(erro || new Error("Convite cancelado")) };
 }
 
@@ -183,7 +183,10 @@ function observarEntradaDaChamada(sala, canais, timeoutMs = 12000) {
     aguardados.delete(String(campo(evt, "Channel")));
     if (aguardados.size === 0) terminar();
   });
-  timer = setTimeout(() => terminar(new Error(`Entrada incompleta: faltando ${[...aguardados].join(", ")}`)), timeoutMs);
+  timer = setTimeout(
+    () => terminar(new Error(`Entrada incompleta: faltando ${[...aguardados].join(", ")}`)),
+    timeoutMs,
+  );
   return { promise, cancelar: (erro) => terminar(erro || new Error("Entrada cancelada")) };
 }
 
@@ -210,7 +213,18 @@ async function salvarEstado(id, tenantId, estado, encerrado = false) {
 }
 
 async function realizarConversao(sessao) {
-  const { tenantId, id, sala, canalOrigem, canalDestino, endpointConvidado, limite, gravar, intervalo, actionId } = sessao;
+  const {
+    tenantId,
+    id,
+    sala,
+    canalOrigem,
+    canalDestino,
+    endpointConvidado,
+    limite,
+    gravar,
+    intervalo,
+    actionId,
+  } = sessao;
   const variaveis = {
     CC_SALA: sala,
     CC_CONF_AUTH: "1",
@@ -225,7 +239,9 @@ async function realizarConversao(sessao) {
   void espera.promise.catch(() => {});
 
   try {
-    const identificacao = String(campo(sessao.infoOrigem, "CallerIDNum") || "").replace(/\D/g, "").slice(0, 20);
+    const identificacao = String(campo(sessao.infoOrigem, "CallerIDNum") || "")
+      .replace(/\D/g, "")
+      .slice(0, 20);
     const resposta = await amiAction({
       action: "Originate",
       actionid: actionId,
@@ -270,18 +286,21 @@ async function realizarConversao(sessao) {
     void entrada.promise.catch(() => {});
     try {
       moverIniciado = true;
-      assertAmiOk(await amiAction({
-        action: "Redirect",
-        actionid: nextActionId(),
-        channel: canalOrigem,
-        extrachannel: canalDestino,
-        context: "CC-CONFERENCIA-TEMP",
-        exten: "s",
-        priority: 1,
-        extracontext: "CC-CONFERENCIA-TEMP",
-        extraexten: "s",
-        extrapriority: 1,
-      }), "Redirect");
+      assertAmiOk(
+        await amiAction({
+          action: "Redirect",
+          actionid: nextActionId(),
+          channel: canalOrigem,
+          extrachannel: canalDestino,
+          context: "CC-CONFERENCIA-TEMP",
+          exten: "s",
+          priority: 1,
+          extracontext: "CC-CONFERENCIA-TEMP",
+          extraexten: "s",
+          extrapriority: 1,
+        }),
+        "Redirect",
+      );
       await entrada.promise;
     } catch (e) {
       entrada.cancelar(e);
@@ -289,7 +308,12 @@ async function realizarConversao(sessao) {
     }
 
     await salvarEstado(id, tenantId, "ATIVA");
-    console.log("[CONF TEMP] Conversão concluída:", { sala, canalOrigem, canalDestino, canalConvidado });
+    console.log("[CONF TEMP] Conversão concluída:", {
+      sala,
+      canalOrigem,
+      canalDestino,
+      canalConvidado,
+    });
   } catch (erro) {
     espera.cancelar(erro);
     const estado = moverIniciado ? "ERRO_TRANSICAO" : "FALHOU";
@@ -317,9 +341,13 @@ async function realizarConversao(sessao) {
 
 async function iniciar({ tenantId, canalOrigem, canalDestino, endpointConvidado }) {
   const tenant = checkInt(tenantId);
-  if (!tenant || !checkPjsipChannel(canalOrigem) ||
-      (canalDestino != null && !checkPjsipChannel(canalDestino)) ||
-      canalOrigem === canalDestino || !checkEndpoint(endpointConvidado)) {
+  if (
+    !tenant ||
+    !checkPjsipChannel(canalOrigem) ||
+    (canalDestino != null && !checkPjsipChannel(canalDestino)) ||
+    canalOrigem === canalDestino ||
+    !checkEndpoint(endpointConvidado)
+  ) {
     throw new Error("Parâmetros inválidos para conferência temporária");
   }
   if (!amiReady()) throw new Error("AMI indisponível");
@@ -332,17 +360,16 @@ async function iniciar({ tenantId, canalOrigem, canalDestino, endpointConvidado 
   chamadasEmTransicao.add(chave);
 
   try {
-
     // IMPORTANTE: coluna endpoint_id da tabela ramais, como no seu Call Commander.
     // Sem a validação, um cliente poderia convidar endpoint de outro tenant.
-const ramalLogico = endpointConvidado.replace(/-(web|mobile)$/, "");
+    const ramalLogico = endpointConvidado.replace(/-(web|mobile)$/, "");
 
-const [ramais] = await db.execute(
-  `SELECT endpoint_id FROM ramais
+    const [ramais] = await db.execute(
+      `SELECT endpoint_id FROM ramais
    WHERE tenant_id = ? AND endpoint_id = ?
    LIMIT 1`,
-  [tenant, ramalLogico],
-);
+      [tenant, ramalLogico],
+    );
     if (!ramais.length) throw new Error("Ramal convidado não pertence ao tenant");
 
     const limite = 10;
@@ -359,9 +386,20 @@ const [ramais] = await db.execute(
     const sala = `cc-t${tenant}-c${id}`;
     const actionId = nextActionId();
     const sessao = {
-      id, tenantId: tenant, sala, canalOrigem, canalDestino, endpointConvidado,
-      limite, gravar, intervalo, actionId,
-      linkedid: atual.linkedid, bridgeId: atual.bridgeId, infoOrigem: atual.origem, chave,
+      id,
+      tenantId: tenant,
+      sala,
+      canalOrigem,
+      canalDestino,
+      endpointConvidado,
+      limite,
+      gravar,
+      intervalo,
+      actionId,
+      linkedid: atual.linkedid,
+      bridgeId: atual.bridgeId,
+      infoOrigem: atual.origem,
+      chave,
     };
     pendentes.set(id, sessao);
     // A execução de convite e Redirect continua no processo Node.
@@ -399,11 +437,13 @@ function iniciarMonitoramento() {
     if (!m) return;
     const tenant = Number(m[1]);
     const id = Number(m[2]);
-    void db.execute(
-      `UPDATE conferencias SET estado='ENCERRADA', ativo=0, closed_at=NOW()
+    void db
+      .execute(
+        `UPDATE conferencias SET estado='ENCERRADA', ativo=0, closed_at=NOW()
        WHERE tenant_id=? AND id=? AND tipo='CHAMADA' AND estado='ATIVA'`,
-      [tenant, id],
-    ).catch((err) => console.error("[CONF TEMP] Falha ao encerrar sala:", err));
+        [tenant, id],
+      )
+      .catch((err) => console.error("[CONF TEMP] Falha ao encerrar sala:", err));
   });
 }
 

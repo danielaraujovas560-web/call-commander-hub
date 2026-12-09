@@ -20,6 +20,7 @@ export interface Ura {
   ia_id: string | null;
   saudacao_ia: string | null;
   audio: string | null;
+  display_name?: string | null;
   max_digits: number | null;
   tentativas: number | null;
   timeout: number | null;
@@ -164,7 +165,7 @@ export const listUraDestinos = createServerFn({ method: "GET" })
     return await authenticatedAgentFetch<{
       filas: { value: string; label: string }[];
       uras: { value: string; label: string }[];
-      ramais: { value: string; label: string }[];
+      ramais: { value: string; label: string; ramal: string }[];
       troncos: { value: string; label: string }[];
       regras: { value: string; label: string }[];
       audios: { value: string; label: string }[];

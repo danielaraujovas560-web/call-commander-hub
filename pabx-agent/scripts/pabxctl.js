@@ -3,7 +3,7 @@
 
 const net = require("node:net");
 
-const SOCKET = process.env.PABXCTL_SOCKET
+const SOCKET = process.env.PABXCTL_SOCKET;
 
 const [group, command, value] = process.argv.slice(2);
 
@@ -11,20 +11,14 @@ let payload;
 
 if (group === "log" && command === "status") {
   payload = { action: "log.status" };
-} else if (
-  group === "log" &&
-  ["error", "warn", "info", "debug"].includes(command)
-) {
+} else if (group === "log" && ["error", "warn", "info", "debug"].includes(command)) {
   payload = {
     action: "log.set",
     level: command,
     seconds: value === undefined ? 0 : Number(value),
   };
 } else {
-  console.error(
-    "Uso: pabxctl log status | " +
-    "pabxctl log <error|warn|info|debug> [segundos]"
-  );
+  console.error("Uso: pabxctl log status | " + "pabxctl log <error|warn|info|debug> [segundos]");
   process.exit(1);
 }
 

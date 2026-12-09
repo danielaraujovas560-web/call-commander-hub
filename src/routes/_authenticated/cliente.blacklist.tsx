@@ -16,12 +16,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import {
-  Dialog,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   ManagementDialogContent as DialogContent,
   ManagementDialogHeader as DialogHeader,
@@ -103,6 +98,8 @@ function BlacklistPage() {
       toast.error(e.message);
     },
   });
+
+  if (!tenantId) return null;
 
   return (
     <div className="space-y-4 p-2 md:p-3">

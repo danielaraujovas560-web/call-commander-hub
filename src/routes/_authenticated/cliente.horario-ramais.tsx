@@ -29,12 +29,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  Dialog,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   ManagementDialogContent as DialogContent,
   ManagementDialogHeader as DialogHeader,
@@ -111,6 +106,8 @@ function Page() {
     },
     onError: (e: Error) => toast.error(e.message),
   });
+
+  if (!tenantId) return null;
 
   return (
     <div className="space-y-4 p-2 md:p-3">
@@ -341,7 +338,9 @@ function HorarioRamalDialog({
 
   useEffect(() => {
     if (open && editing && membrosData) {
-      setRamaisSel(membrosData.membros.map((m) => m.endpoint_id));
+      setRamaisSel(
+        membrosData.membros.map((m) => m.endpoint_id).filter((id): id is string => !!id),
+      );
     }
   }, [open, editing, membrosData]);
 
@@ -489,8 +488,11 @@ function HorarioRamalDialog({
                   className="flex items-center gap-2 text-sm cursor-pointer px-1 py-0.5 hover:bg-accent rounded"
                 >
                   <Checkbox
-                    checked={ramaisSel.includes(r.endpoint_id)}
-                    onCheckedChange={(v) => toggleRamal(r.endpoint_id, !!v)}
+                    disabled={!r.endpoint_id}
+                    checked={!!r.endpoint_id && ramaisSel.includes(r.endpoint_id)}
+                    onCheckedChange={(v) => {
+                      if (r.endpoint_id) toggleRamal(r.endpoint_id, !!v);
+                    }}
                   />
                   <span className="font-mono text-xs w-14">{r.ramal}</span>
                   <span className="flex-1">{r.nome ?? ""}</span>

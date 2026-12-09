@@ -156,20 +156,21 @@ function Page() {
 
   const rowsUra = useMemo(() => {
     if (Array.isArray(uraData?.rows)) return uraData.rows;
-    if (Array.isArray(uraData?.data)) return uraData.data;
-    if (Array.isArray(uraData)) return uraData;
     return [];
   }, [uraData]);
 
   const uraName = [
-    ...new Map(
-      rowsUra.map((r: any) => [r.nome_ura, { value: r.nome_ura, label: r.nome_ura }]),
+    ...new Map<string, { value: string; label: string }>(
+      rowsUra.map((r) => [
+        String(r.nome_ura),
+        { value: String(r.nome_ura), label: String(r.nome_ura) },
+      ]),
     ).values(),
   ];
 
   const uraOptions = [
-    ...new Map(
-      rowsUra.map((r: any) => [r.opcao, { value: r.opcao, label: String(r.opcao) }]),
+    ...new Map<string, { value: string; label: string }>(
+      rowsUra.map((r) => [String(r.opcao), { value: String(r.opcao), label: String(r.opcao) }]),
     ).values(),
   ].sort(
     (a, b) => (Number(a.value) || 0) - (Number(b.value) || 0) || a.label.localeCompare(b.label),
@@ -190,10 +191,7 @@ function Page() {
       </h1>
 
       <Tabs value={tipoUra} onValueChange={(value) => mudarTipo(value as TipoUra)}>
-        <TabsList
-          className={`grid w-fit ${iaEnabled ? "grid-cols-2" : "grid-cols-1"}`}
-          className="rounded-lg"
-        >
+        <TabsList className={`grid w-fit rounded-lg ${iaEnabled ? "grid-cols-2" : "grid-cols-1"}`}>
           <TabsTrigger value="Normal" className="gap-2">
             <Phone className="h-4 w-4" />
             URA Normal

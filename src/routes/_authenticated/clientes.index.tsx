@@ -25,12 +25,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   ManagementDialogContent as DialogContent,
   ManagementDialogHeader as DialogHeader,
@@ -208,8 +203,8 @@ function SettingsClient({ cliente, onDone }: { cliente: Cliente; onDone: () => v
     quantidade_uras: number | "";
   }>({
     quantidade_ramais: cliente.quantidade_ramais,
-    quantidade_filas: cliente.quantidade_filas,
-    quantidade_uras: cliente.quantidade_uras,
+    quantidade_filas: cliente.quantidade_filas ?? "",
+    quantidade_uras: cliente.quantidade_uras ?? "",
   });
 
   const mut = useMutation({
@@ -239,8 +234,8 @@ function SettingsClient({ cliente, onDone }: { cliente: Cliente; onDone: () => v
         if (o) {
           setForm({
             quantidade_ramais: cliente.quantidade_ramais,
-            quantidade_filas: cliente.quantidade_filas,
-            quantidade_uras: cliente.quantidade_uras,
+            quantidade_filas: cliente.quantidade_filas ?? "",
+            quantidade_uras: cliente.quantidade_uras ?? "",
           });
         }
       }}

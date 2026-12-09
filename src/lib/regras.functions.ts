@@ -49,7 +49,7 @@ export const listRegras = createServerFn({ method: "GET" })
   )
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
-    const res = await authenticatedAgentFetch<{ regras: Regras[] }>(context, "/regras", {
+    const res = await authenticatedAgentFetch<{ regras: Regra[] }>(context, "/regras", {
       tenantId,
     });
     return { regras: res.regras ?? [] };
@@ -61,7 +61,7 @@ export const createRegras = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
     const { tenant_id: _i, ...body } = data;
-    return await authenticatedAgentFetch<{ ok: true; regras: Regras[] }>(context, "/regras", {
+    return await authenticatedAgentFetch<{ ok: true; regras: Regra[] }>(context, "/regras", {
       method: "POST",
       tenantId,
       body,
@@ -82,15 +82,16 @@ export const createRegrasPredefinidas = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
     const { tenant_id: _i, ...body } = data;
-    return await authenticatedAgentFetch<{ ok: true; regras: Regras[] }>(
-      context,
-      "/regras/predefinidas",
-      {
-        method: "POST",
-        tenantId,
-        body,
-      },
-    );
+    return await authenticatedAgentFetch<{
+      ok: true;
+      total: number;
+      tipo: "STFC" | "E164";
+      tronco_identifier: string;
+    }>(context, "/regras/predefinidas", {
+      method: "POST",
+      tenantId,
+      body,
+    });
   });
 
 export const updateRegras = createServerFn({ method: "POST" })
@@ -136,7 +137,11 @@ export const deleteRegrasLote = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
-    const deleted = await authenticatedAgentFetch(context, "/regras/lote", {
+    const deleted = await authenticatedAgentFetch<{
+      ok: true;
+      quantidade: number;
+      regras_ids: number[];
+    }>(context, "/regras/lote", {
       method: "DELETE",
       tenantId,
       body: {

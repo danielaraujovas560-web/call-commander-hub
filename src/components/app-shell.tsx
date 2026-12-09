@@ -5,6 +5,7 @@ import {
   PhoneCall,
   Building2,
   Server,
+  Activity,
   LogOut,
   LayoutDashboard,
   ShieldCheck,
@@ -63,6 +64,7 @@ const adminNav: NavItem[] = [
   { to: "/admin/usuarios", label: "Usuários", icon: UsersRound },
   { to: "/admin/configuracoes", label: "Configurações", icon: Settings },
   { to: "/admin/servidor", label: "Servidor", icon: Server },
+  { to: "/admin/siptrace", label: "SIP Trace", icon: Activity },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
@@ -260,13 +262,15 @@ function ClienteSidebar({ pathname, onLogout }: { pathname: string; onLogout: ()
         <p className="px-3 pb-1 pt-1 text-xs uppercase tracking-wide text-muted-foreground">
           Configuração
         </p>
-        {config.filter((item) => item.enabled !== false).map(renderItem)}
+        {config.filter((item) => !("enabled" in item) || item.enabled !== false).map(renderItem)}
 
         <div className="pt-4">
           <p className="px-3 pb-1 text-xs uppercase tracking-wide text-muted-foreground">
             Relatórios
           </p>
-          {relatorios.filter((item) => item.enabled !== false).map(renderItem)}
+          {relatorios
+            .filter((item) => !("enabled" in item) || item.enabled !== false)
+            .map(renderItem)}
         </div>
       </nav>
 

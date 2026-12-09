@@ -36,11 +36,7 @@ function setLevel(level, seconds = 0) {
 
   seconds = Number(seconds);
 
-  if (
-    !Number.isInteger(seconds) ||
-    seconds < 0 ||
-    seconds > 86400
-  ) {
+  if (!Number.isInteger(seconds) || seconds < 0 || seconds > 86400) {
     throw new Error("Duração inválida (0 a 86400 segundos)");
   }
 
@@ -52,9 +48,7 @@ function setLevel(level, seconds = 0) {
 
   if (seconds > 0) {
     temporaryLevel = level;
-    expiresAt = new Date(
-      Date.now() + seconds * 1000
-    ).toISOString();
+    expiresAt = new Date(Date.now() + seconds * 1000).toISOString();
 
     timer = setTimeout(() => {
       temporaryLevel = null;
@@ -73,10 +67,7 @@ function setLevel(level, seconds = 0) {
 function write(level, ...args) {
   if (LEVELS[level] > LEVELS[currentLevel()]) return;
 
-  const output =
-    level === "error" ? console.error :
-    level === "warn" ? console.warn :
-    console.log;
+  const output = level === "error" ? console.error : level === "warn" ? console.warn : console.log;
 
   output(...args);
 }

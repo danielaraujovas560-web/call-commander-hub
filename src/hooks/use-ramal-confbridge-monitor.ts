@@ -52,7 +52,9 @@ export function useRamalConfbridgeMonitor(ramalToken: string, ramal: string) {
         const { ticket } = await obterTicket({ data: { ramalToken } });
         if (cancelado) return;
         const protocolo = window.location.protocol === "https:" ? "wss:" : "ws:";
-        const ws = new WebSocket(`${protocolo}//${window.location.host}/ws/conferencias?ticket=${encodeURIComponent(ticket)}`);
+        const ws = new WebSocket(
+          `${protocolo}//${window.location.host}/ws/conferencias?ticket=${encodeURIComponent(ticket)}`,
+        );
         socket = ws;
 
         ws.onopen = () => {
@@ -70,7 +72,10 @@ export function useRamalConfbridgeMonitor(ramalToken: string, ramal: string) {
               setSalas(atualizadas);
               setSincronizado(true);
             } else if (mensagem.tipo === "CONFERENCIA_ATUALIZADA" && mensagem.conferencia) {
-              setSalas((atual) => ({ ...atual, [mensagem.conferencia.sala]: mensagem.conferencia }));
+              setSalas((atual) => ({
+                ...atual,
+                [mensagem.conferencia.sala]: mensagem.conferencia,
+              }));
             } else if (mensagem.tipo === "CONFERENCIA_REMOVIDA") {
               setSalas((atual) => {
                 const novo = { ...atual };
@@ -112,12 +117,22 @@ export function useRamalConfbridgeMonitor(ramalToken: string, ramal: string) {
   const conferencias = useMemo(() => Object.values(salas), [salas]);
   const minhaConferencia = useMemo(() => {
     const ramalLogico = String(ramal).replace(/-(web|mobile)$/i, "");
-    return conferencias.find((sala) => sala.participantes.some((p) => {
-      const canal = String(p.canal || "");
-      const match = /^PJSIP\/(.+?)-[0-9a-f]{8,16}$/i.exec(canal);
-      return match?.[1]?.replace(/-(web|mobile)$/i, "") === ramalLogico;
-    })) ?? null;
+    return (
+      conferencias.find((sala) =>
+        sala.participantes.some((p) => {
+          const canal = String(p.canal || "");
+          const match = /^PJSIP\/(.+?)-[0-9a-f]{8,16}$/i.exec(canal);
+          return match?.[1]?.replace(/-(web|mobile)$/i, "") === ramalLogico;
+        }),
+      ) ?? null
+    );
   }, [conferencias, ramal]);
 
-  return { conferencias, minhaConferencia, emConferencia: Boolean(minhaConferencia), conectado, sincronizado };
+  return {
+    conferencias,
+    minhaConferencia,
+    emConferencia: Boolean(minhaConferencia),
+    conectado,
+    sincronizado,
+  };
 }

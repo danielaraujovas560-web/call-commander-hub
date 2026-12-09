@@ -54,8 +54,7 @@ export function WhatsAppMessagePreview({
       <div
         className="p-3 min-h-[240px] flex flex-col justify-end"
         style={{
-          backgroundImage:
-            "radial-gradient(rgba(0,0,0,0.06) 1px, transparent 0)",
+          backgroundImage: "radial-gradient(rgba(0,0,0,0.06) 1px, transparent 0)",
           backgroundSize: "14px 14px",
         }}
       >

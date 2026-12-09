@@ -61,7 +61,11 @@ const binasAtivos = new Map();
  * "PJSIP/19999-000002c1" → "19999"
  */
 function removerIdentificadorCanal(nome = "") {
-  return String(nome).trim().replace(/^PJSIP\//i, "").split("@")[0].replace(/-[0-9a-f]+$/i, "");
+  return String(nome)
+    .trim()
+    .replace(/^PJSIP\//i, "")
+    .split("@")[0]
+    .replace(/-[0-9a-f]+$/i, "");
 }
 
 // Converte endpoint físico/canal em ramal lógico: 19999-web -> 19999.
@@ -77,11 +81,7 @@ function tipoDispositivo(nome = "") {
 }
 
 function estaOnline(presenca) {
-  return Boolean(
-    presenca?.base ||
-    presenca?.web ||
-    presenca?.mobile
-  );
+  return Boolean(presenca?.base || presenca?.web || presenca?.mobile);
 }
 
 function extrairEndpoint(nomeCanal = "") {
@@ -158,12 +158,12 @@ async function atualizarDisponibilidadeAgente(tenantId, endpoint) {
   try {
     await setCustomDeviceState(endpoint, estado);
 
-  logger.debug(
-    `[MONITOR] Custom:${endpoint} -> ${estado} ` +
-    `(base=${presenca.base ? "online" : "offline"}, ` +
-    `web=${presenca.web ? "online" : "offline"}, ` +
-    `mobile=${presenca.mobile ? "online" : "offline"})`
-  );
+    logger.debug(
+      `[MONITOR] Custom:${endpoint} -> ${estado} ` +
+        `(base=${presenca.base ? "online" : "offline"}, ` +
+        `web=${presenca.web ? "online" : "offline"}, ` +
+        `mobile=${presenca.mobile ? "online" : "offline"})`,
+    );
   } catch (err) {
     logger.error(`[MONITOR] erro atualizando Custom:${endpoint}:`, err.message || err);
   }
@@ -180,10 +180,7 @@ function enviarWebSocket(ws, mensagem, tenantId) {
     ws.send(mensagem, (err) => {
       if (!err) return;
 
-      logger.warn(
-        `[WS] falha ao enviar mensagem para tenant=${tenantId}:`,
-        err.message || err
-      );
+      logger.warn(`[WS] falha ao enviar mensagem para tenant=${tenantId}:`, err.message || err);
 
       // Não mantém uma conexão com falha na lista de clientes.
       clientes[tenantId]?.delete(ws);
@@ -191,10 +188,7 @@ function enviarWebSocket(ws, mensagem, tenantId) {
 
     return true;
   } catch (err) {
-    logger.warn(
-      `[WS] erro síncrono ao enviar para tenant=${tenantId}:`,
-      err.message || err
-    );
+    logger.warn(`[WS] erro síncrono ao enviar para tenant=${tenantId}:`, err.message || err);
 
     clientes[tenantId]?.delete(ws);
     return false;
@@ -213,7 +207,7 @@ function publicar(tenantId, tipo, payload) {
 
   if (!alvos || alvos.size === 0) {
     logger.debug(
-      `[WS][publicar] sem clientes: tenant=${tenantKey}, tipo=${tipo}, endpoint=${payload?.endpoint ?? "-"}, state=${payload?.state ?? "-"}`
+      `[WS][publicar] sem clientes: tenant=${tenantKey}, tipo=${tipo}, endpoint=${payload?.endpoint ?? "-"}, state=${payload?.state ?? "-"}`,
     );
     return;
   }
@@ -238,7 +232,7 @@ function publicar(tenantId, tipo, payload) {
   }
 
   logger.debug(
-    `[WS][publicar] tenant=${tenantKey}, tipo=${tipo}, endpoint=${payload?.endpoint ?? "-"}, state=${payload?.state ?? "-"}, clientes=${alvos.size + removidos}, abertos=${abertos}, enviados=${enviados}, removidos=${removidos}`
+    `[WS][publicar] tenant=${tenantKey}, tipo=${tipo}, endpoint=${payload?.endpoint ?? "-"}, state=${payload?.state ?? "-"}, clientes=${alvos.size + removidos}, abertos=${abertos}, enviados=${enviados}, removidos=${removidos}`,
   );
 }
 
@@ -250,7 +244,9 @@ function atualizarEstado(tenantId, endpoint, dados) {
   const presenca = presencaRamais[tenantId]?.[endpoint];
 
   if (!estaOnline(presenca)) {
-    logger.warn(`[MONITOR] atualização bloqueada: lógico=${endpoint}, tenant=${tenantId}, sem presença online`);
+    logger.warn(
+      `[MONITOR] atualização bloqueada: lógico=${endpoint}, tenant=${tenantId}, sem presença online`,
+    );
     return;
   }
 
@@ -259,7 +255,9 @@ function atualizarEstado(tenantId, endpoint, dados) {
   const anterior = estadoRamais[tenantId][endpoint] ?? {};
   estadoRamais[tenantId][endpoint] = { ...anterior, ...dados };
 
-  logger.debug(`[MONITOR] estado atualizado: tenant=${tenantId}, lógico=${endpoint}, state=${estadoRamais[tenantId][endpoint].state}`);
+  logger.debug(
+    `[MONITOR] estado atualizado: tenant=${tenantId}, lógico=${endpoint}, state=${estadoRamais[tenantId][endpoint].state}`,
+  );
 
   publicar(tenantId, "RAMAL_STATUS", {
     endpoint,
@@ -418,12 +416,10 @@ async function reconciliarChamadasAtivas(ariClient, queryFn) {
   const [rows] = await queryFn(
     `SELECT endpoint_id, tenant_id
      FROM ramais
-     WHERE endpoint_id IS NOT NULL`
+     WHERE endpoint_id IS NOT NULL`,
   );
 
-  const tenantPorEndpoint = new Map(
-    rows.map((row) => [String(row.endpoint_id), row.tenant_id])
-  );
+  const tenantPorEndpoint = new Map(rows.map((row) => [String(row.endpoint_id), row.tenant_id]));
 
   const canais = await ariClient.channels.list();
   const ramaisComChamada = new Set();
@@ -491,7 +487,7 @@ async function reconciliarChamadasAtivas(ariClient, queryFn) {
   }
 
   logger.info(
-    `[MONITOR] reconciliação de chamadas concluída: ${ramaisComChamada.size} canais de ramais ativos encontrados.`
+    `[MONITOR] reconciliação de chamadas concluída: ${ramaisComChamada.size} canais de ramais ativos encontrados.`,
   );
 }
 
@@ -503,172 +499,157 @@ async function reconciliarEstadoRamais(ariClient, queryFn) {
 // ─── Registrar eventos ARI + Função ultima conexão no banco ───────────────────────────────────
 function registrarEventos(ariClient, queryFn) {
   // Registro/desregistro do ramal
-ariClient.on("ContactStatusChange", async (event) => {
-  const endpoint = event.endpoint;
+  ariClient.on("ContactStatusChange", async (event) => {
+    const endpoint = event.endpoint;
 
-  if (!endpoint?.resource) return;
-  if (endpoint.technology !== "PJSIP") return;
+    if (!endpoint?.resource) return;
+    if (endpoint.technology !== "PJSIP") return;
 
-  const nome = endpoint.resource;
-  const endpointBase = normalizarEndpoint(nome);
+    const nome = endpoint.resource;
+    const endpointBase = normalizarEndpoint(nome);
 
-  const tenantId = await resolverTenant(endpointBase, queryFn);
-  if (!tenantId) return;
+    const tenantId = await resolverTenant(endpointBase, queryFn);
+    if (!tenantId) return;
 
-  logger.debug(
-    `[MONITOR] EVENTO ENDPOINT: ${nome} PJSIP ${endpoint.state}`
-  );
+    logger.debug(`[MONITOR] EVENTO ENDPOINT: ${nome} PJSIP ${endpoint.state}`);
 
-  const chave = `${tenantId}:${endpointBase}`;
+    const chave = `${tenantId}:${endpointBase}`;
 
-  const versao = novaVersaoPresenca(chave);
+    const versao = novaVersaoPresenca(chave);
 
-  // Cancela a verificação anterior deste ramal lógico.
-  const anterior = offlineTimers.get(chave);
+    // Cancela a verificação anterior deste ramal lógico.
+    const anterior = offlineTimers.get(chave);
 
-  if (anterior) {
-    clearTimeout(anterior);
-    offlineTimers.delete(chave);
-  }
+    if (anterior) {
+      clearTimeout(anterior);
+      offlineTimers.delete(chave);
+    }
 
-  // Reconcilia os três dispositivos após estabilizar os eventos.
-  const timer = setTimeout(async () => {
-    offlineTimers.delete(chave);
+    // Reconcilia os três dispositivos após estabilizar os eventos.
+    const timer = setTimeout(
+      async () => {
+        offlineTimers.delete(chave);
 
-    try {
-      const endpoints = await ariClient.endpoints.list();
+        try {
+          const endpoints = await ariClient.endpoints.list();
 
-      if (!versaoAtual(chave, versao)) return;
+          if (!versaoAtual(chave, versao)) return;
 
-      const dispositivos = {
-        base: false,
-        web: false,
-        mobile: false,
-      };
+          const dispositivos = {
+            base: false,
+            web: false,
+            mobile: false,
+          };
 
-      for (const item of endpoints) {
-        if (item.technology !== "PJSIP") continue;
-        if (item.state !== "online") continue;
+          for (const item of endpoints) {
+            if (item.technology !== "PJSIP") continue;
+            if (item.state !== "online") continue;
 
-        const nomeAtual = item.resource;
-        if (!nomeAtual) continue;
+            const nomeAtual = item.resource;
+            if (!nomeAtual) continue;
 
-        if (normalizarEndpoint(nomeAtual) !== endpointBase) {
-          continue;
-        }
+            if (normalizarEndpoint(nomeAtual) !== endpointBase) {
+              continue;
+            }
 
-        dispositivos[tipoDispositivo(nomeAtual)] = true;
-      }
+            dispositivos[tipoDispositivo(nomeAtual)] = true;
+          }
 
-      const presenca = garantirPresenca(tenantId, endpointBase);
+          const presenca = garantirPresenca(tenantId, endpointBase);
 
-      presenca.base = dispositivos.base;
-      presenca.web = dispositivos.web;
-      presenca.mobile = dispositivos.mobile;
+          presenca.base = dispositivos.base;
+          presenca.web = dispositivos.web;
+          presenca.mobile = dispositivos.mobile;
 
-      const online = estaOnline(presenca);
+          const online = estaOnline(presenca);
 
-      logger.debug(
-        `[MONITOR] PRESENÇA ${endpointBase}: ` +
-        `base=${presenca.base}, ` +
-        `web=${presenca.web}, ` +
-        `mobile=${presenca.mobile}`
-      );
+          logger.debug(
+            `[MONITOR] PRESENÇA ${endpointBase}: ` +
+              `base=${presenca.base}, ` +
+              `web=${presenca.web}, ` +
+              `mobile=${presenca.mobile}`,
+          );
 
-      if (online) {
-        const [[ramal]] = await queryFn(
-          `SELECT registrado_desde
+          if (online) {
+            const [[ramal]] = await queryFn(
+              `SELECT registrado_desde
            FROM ramais
            WHERE tenant_id = ?
              AND endpoint_id = ?
            LIMIT 1`,
-          [tenantId, endpointBase]
-        );
+              [tenantId, endpointBase],
+            );
 
-        let registradoDesde = ramal?.registrado_desde;
+            let registradoDesde = ramal?.registrado_desde;
 
-        if (!registradoDesde) {
-          await queryFn(
-            `UPDATE ramais
+            if (!registradoDesde) {
+              await queryFn(
+                `UPDATE ramais
              SET registrado_desde = NOW()
              WHERE tenant_id = ?
                AND endpoint_id = ?`,
-            [tenantId, endpointBase]
-          );
+                [tenantId, endpointBase],
+              );
 
-          const [[atualizado]] = await queryFn(
-            `SELECT registrado_desde
+              const [[atualizado]] = await queryFn(
+                `SELECT registrado_desde
              FROM ramais
              WHERE tenant_id = ?
                AND endpoint_id = ?
              LIMIT 1`,
-            [tenantId, endpointBase]
-          );
+                [tenantId, endpointBase],
+              );
 
-          registradoDesde = atualizado?.registrado_desde;
-        }
+              registradoDesde = atualizado?.registrado_desde;
+            }
 
-        const estadoAnterior =
-          estadoRamais[tenantId]?.[endpointBase] ?? {};
+            const estadoAnterior = estadoRamais[tenantId]?.[endpointBase] ?? {};
 
-        atualizarEstado(tenantId, endpointBase, {
-          endpoint: endpointBase,
-          state: estadoAnterior.state ?? "IDLE",
-          numero: estadoAnterior.numero ?? null,
-          linkedid: estadoAnterior.linkedid ?? null,
-          desde: estadoAnterior.desde ?? null,
-          conectadoDesde: registradoDesde
-            ? new Date(registradoDesde).toISOString()
-            : null,
-        });
+            atualizarEstado(tenantId, endpointBase, {
+              endpoint: endpointBase,
+              state: estadoAnterior.state ?? "IDLE",
+              numero: estadoAnterior.numero ?? null,
+              linkedid: estadoAnterior.linkedid ?? null,
+              desde: estadoAnterior.desde ?? null,
+              conectadoDesde: registradoDesde ? new Date(registradoDesde).toISOString() : null,
+            });
 
-        await atualizarDisponibilidadeAgente(
-          tenantId,
-          endpointBase
-        );
+            await atualizarDisponibilidadeAgente(tenantId, endpointBase);
 
-        logger.debug(
-          `[MONITOR] ramal conectado: ${endpointBase}`
-        );
+            logger.debug(`[MONITOR] ramal conectado: ${endpointBase}`);
 
-        return;
-      }
+            return;
+          }
 
-      // Nenhum dos três dispositivos está online.
-      await queryFn(
-        `UPDATE ramais
+          // Nenhum dos três dispositivos está online.
+          await queryFn(
+            `UPDATE ramais
          SET registrado_desde = NULL,
              ultima_conexao = NOW()
          WHERE tenant_id = ?
            AND endpoint_id = ?
            AND registrado_desde IS NOT NULL`,
-        [tenantId, endpointBase]
-      );
+            [tenantId, endpointBase],
+          );
 
-      delete estadoRamais[tenantId]?.[endpointBase];
+          delete estadoRamais[tenantId]?.[endpointBase];
 
-      await atualizarDisponibilidadeAgente(
-        tenantId,
-        endpointBase
-      );
+          await atualizarDisponibilidadeAgente(tenantId, endpointBase);
 
-      publicar(tenantId, "RAMAL_REMOVIDO", {
-        endpoint: endpointBase,
-      });
+          publicar(tenantId, "RAMAL_REMOVIDO", {
+            endpoint: endpointBase,
+          });
 
-      logger.debug(
-        `[MONITOR] desconexão total: ${endpointBase}`
-      );
-    } catch (err) {
-      logger.error(
-        `[MONITOR] erro reconciliando ${endpointBase}:`,
-        err
-      );
-    }
-  }, endpoint.state === "offline" ? 3000 : 500);
+          logger.debug(`[MONITOR] desconexão total: ${endpointBase}`);
+        } catch (err) {
+          logger.error(`[MONITOR] erro reconciliando ${endpointBase}:`, err);
+        }
+      },
+      endpoint.state === "offline" ? 3000 : 500,
+    );
 
-  offlineTimers.set(chave, timer);
-});
+    offlineTimers.set(chave, timer);
+  });
 
   // Canal criado — ramal iniciou discagem ou está recebendo chamada
   ariClient.on("ChannelCreated", async (event) => {
@@ -718,7 +699,9 @@ ariClient.on("ContactStatusChange", async (event) => {
     const callerEndpoint = extrairEndpoint(callerStr);
     const peerEndpoint = extrairEndpoint(peerStr);
 
-    logger.debug(`[MONITOR][Dial] caller=${callerStr || "-"} => lógico=${callerEndpoint || "-"}; peer=${peerStr || "-"} => lógico=${peerEndpoint || "-"}; status=${event.dialstatus || "INICIANDO"}`);
+    logger.debug(
+      `[MONITOR][Dial] caller=${callerStr || "-"} => lógico=${callerEndpoint || "-"}; peer=${peerStr || "-"} => lógico=${peerEndpoint || "-"}; status=${event.dialstatus || "INICIANDO"}`,
+    );
 
     const isTroncoCaller = callerStr.includes("t1-") || callerStr.includes("Tronco");
     const isTroncoPeer = peerStr.includes("t1-") || peerStr.includes("Tronco");
@@ -767,7 +750,7 @@ ariClient.on("ContactStatusChange", async (event) => {
             });
           } else {
             logger.debug(
-              `[MONITOR][Dial] ignorando ${dialstatus} da perna Local para caller lógico=${callerEndpoint}; aguardando demais pernas`
+              `[MONITOR][Dial] ignorando ${dialstatus} da perna Local para caller lógico=${callerEndpoint}; aguardando demais pernas`,
             );
           }
         }
@@ -813,7 +796,9 @@ ariClient.on("ContactStatusChange", async (event) => {
 
     const tenantId = await resolverTenant(endpoint, queryFn);
     if (!tenantId) {
-      logger.warn(`[MONITOR][ChannelStateChange] lógico=${endpoint} não encontrado no banco; canal=${canal?.name}`);
+      logger.warn(
+        `[MONITOR][ChannelStateChange] lógico=${endpoint} não encontrado no banco; canal=${canal?.name}`,
+      );
       return;
     }
 
@@ -926,9 +911,7 @@ function iniciarWebSocket(httpServer) {
 
     clientes[tenantId].add(ws);
 
-    logger.debug(
-      `[WS] cliente conectado tenant=${tenantId} total=${clientes[tenantId].size}`
-    );
+    logger.debug(`[WS] cliente conectado tenant=${tenantId} total=${clientes[tenantId].size}`);
 
     const estadoAtual = estadoRamais[tenantId] ?? {};
 
@@ -939,7 +922,7 @@ function iniciarWebSocket(httpServer) {
         ramais: estadoAtual,
         ts: Date.now(),
       }),
-      tenantId
+      tenantId,
     );
 
     ws.on("close", (code, reason) => {

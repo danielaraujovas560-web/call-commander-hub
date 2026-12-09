@@ -12,6 +12,7 @@ export const PesquisaPerguntaInput = z.object({
 });
 
 export const PesquisaSatisfacaoInput = z.object({
+  tenant_id: z.number().int().positive().optional(),
   nome_pesquisa: z.coerce.string().trim().min(1, "nome_pesquisa obrigatório").max(100),
   quantidade_op: z.coerce.number().int().positive("quantidade_op deve ser maior que zero"),
   ativo: z.boolean().default(true),

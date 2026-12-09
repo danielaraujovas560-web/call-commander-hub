@@ -35,11 +35,7 @@ async function connectARI() {
       try {
         logger.debug("[ARI] conectando...");
 
-        const novoClient = await ari.connect(
-          ARI_URL,
-          ARI_USER,
-          ARI_PASSWORD
-        );
+        const novoClient = await ari.connect(ARI_URL, ARI_USER, ARI_PASSWORD);
 
         registrarEventosARI(novoClient);
 
@@ -52,14 +48,20 @@ async function connectARI() {
         });
 
         novoClient.on("WebSocketReconnecting", (err) => {
-          logger.warn("[ARI] WebSocket desconectado; tentando reconectar:", err?.message || err || "sem detalhes");
+          logger.warn(
+            "[ARI] WebSocket desconectado; tentando reconectar:",
+            err?.message || err || "sem detalhes",
+          );
         });
 
         novoClient.on("WebSocketMaxRetries", (err) => {
           if (client !== novoClient || replacementScheduled) return;
 
           replacementScheduled = true;
-          logger.error("[ARI] limite de reconexões do WebSocket atingido; será criado um novo cliente:", err?.message || err || "sem detalhes");
+          logger.error(
+            "[ARI] limite de reconexões do WebSocket atingido; será criado um novo cliente:",
+            err?.message || err || "sem detalhes",
+          );
           client = null;
 
           setTimeout(async () => {
@@ -68,7 +70,10 @@ async function connectARI() {
               const novo = await connectARI();
               if (novo) await notificarClientePronto(novo, false);
             } catch (reconnectError) {
-              logger.error("[ARI] falha ao substituir cliente após esgotar reconexões:", reconnectError);
+              logger.error(
+                "[ARI] falha ao substituir cliente após esgotar reconexões:",
+                reconnectError,
+              );
             }
           }, 5000);
         });

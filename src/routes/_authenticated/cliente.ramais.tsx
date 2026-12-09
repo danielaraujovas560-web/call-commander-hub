@@ -155,6 +155,12 @@ function RamaisPage() {
   const count = data?.ramais.length ?? 0;
   const atLimit = max > 0 && count >= max;
 
+  const idsValidos = (data?.ramais ?? [])
+    .map((r) => r.endpoint_id)
+    .filter((id): id is string => !!id);
+
+  if (!tenantId) return null;
+
   return (
     <div className="space-y-4 p-2 md:p-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -190,7 +196,12 @@ function RamaisPage() {
               Apagar {selecionados.length || ""} selecionados
             </Button>
           )}
-          <NewRamaisLoteDialog tenantId={tenantId} disabled={atLimit} limite={max} cadastrados={count} />
+          <NewRamaisLoteDialog
+            tenantId={tenantId}
+            disabled={atLimit}
+            limite={max}
+            cadastrados={count}
+          />
           <NewRamalDialog tenantId={tenantId} disabled={atLimit} />
         </div>
       </div>
@@ -216,11 +227,10 @@ function RamaisPage() {
                   <input
                     type="checkbox"
                     checked={
-                      data?.ramais.length > 0 &&
-                      data?.ramais.every((r) => selecionados.includes(r.endpoint_id))
+                      idsValidos.length > 0 && idsValidos.every((id) => selecionados.includes(id))
                     }
                     onChange={(e) => {
-                      const ids = data?.ramais.map((r) => r.endpoint_id);
+                      const ids = idsValidos;
 
                       setSelecionados((atual) =>
                         e.target.checked
@@ -271,12 +281,14 @@ function RamaisPage() {
                   <TableCell>
                     <input
                       type="checkbox"
-                      checked={selecionados.includes(r.endpoint_id)}
+                      disabled={!r.endpoint_id}
+                      checked={!!r.endpoint_id && selecionados.includes(r.endpoint_id)}
                       onChange={(e) => {
+                        const id = r.endpoint_id;
+                        if (!id) return;
+
                         setSelecionados((atual) =>
-                          e.target.checked
-                            ? [...atual, r.endpoint_id]
-                            : atual.filter((id) => id !== r.endpoint_id),
+                          e.target.checked ? [...atual, id] : atual.filter((item) => item !== id),
                         );
                       }}
                     />
@@ -325,7 +337,7 @@ function RamaisPage() {
                 <TableCell className="text-right">
                   <div className="flex justify-end gap-1">
                     <RamalNewPassword ramal={r} tenantId={tenantId} />
-                    <RamalLoginInfoDialog tenantId={tenantId} ramal={r} />
+                    <RamalLoginInfoDialog ramal={r} />
                     <EditRamalDialog
                       key={`${r.endpoint_id}-${r.senha}-${r.transbordo}-${r.transbordo_tronco}`}
                       tenantId={tenantId}
@@ -346,7 +358,12 @@ function RamaisPage() {
                         </AlertDialogHeader>
                         <AlertDialogFooter>
                           <AlertDialogCancel>Cancelar</AlertDialogCancel>
-                          <AlertDialogAction onClick={() => delMut.mutate(r.endpoint_id)}>
+                          <AlertDialogAction
+                            disabled={!r.endpoint_id}
+                            onClick={() => {
+                              if (r.endpoint_id) delMut.mutate(r.endpoint_id);
+                            }}
+                          >
                             Remover
                           </AlertDialogAction>
                         </AlertDialogFooter>
@@ -487,7 +504,7 @@ function RamalLoginInfoDialog({ ramal }: { ramal: Ramal }) {
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
-          <ReadOnlyCopyField label="Usuário (login)" value={ramal.endpoint_id} />
+          <ReadOnlyCopyField label="Usuário (login)" value={ramal.endpoint_id ?? "-"} />
           <ReadOnlyCopyField label="Senha" value={ramal.senha ?? "-"} />
           <ReadOnlyCopyField label="Servidor / Domínio" value={data?.host ?? "carregando…"} />
           <ReadOnlyCopyField label="Porta" value={data?.port ?? "carregando…"} />
@@ -549,7 +566,7 @@ function NewRamalDialog({ tenantId, disabled }: { tenantId: number; disabled?: b
     cng: false,
     gravacao: false,
     transbordo: false,
-    transbordo_troncos: [],
+    transbordo_troncos: [] as string[],
     pesquisa: false,
     pesquisa_id: null as number | null,
   };
@@ -589,7 +606,12 @@ function NewRamalDialog({ tenantId, disabled }: { tenantId: number; disabled?: b
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild><Button disabled={disabled}><Plus className="mr-2 h-4 w-4" />Adicionar ramal</Button></DialogTrigger>
+      <DialogTrigger asChild>
+        <Button disabled={disabled}>
+          <Plus className="mr-2 h-4 w-4" />
+          Adicionar ramal
+        </Button>
+      </DialogTrigger>
       <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] max-w-2xl flex-col gap-0 overflow-hidden rounded-xl border bg-background p-0 shadow-xl sm:max-w-2xl">
         <DialogHeader className="shrink-0 border-b bg-muted/20 px-5 py-5 pr-12 sm:px-6">
           <div className="flex items-center gap-3 text-left">
@@ -598,117 +620,289 @@ function NewRamalDialog({ tenantId, disabled }: { tenantId: number; disabled?: b
             </div>
             <div className="min-w-0 space-y-1 text-left">
               <DialogTitle className="text-lg">Adicionar ramal</DialogTitle>
-              <DialogDescription>Configure um novo ramal e suas permissões de chamada.</DialogDescription>
+              <DialogDescription>
+                Configure um novo ramal e suas permissões de chamada.
+              </DialogDescription>
             </div>
           </div>
         </DialogHeader>
-        <form onSubmit={(e) => {
-          e.preventDefault();
-          if (!/^\d{3,6}$/.test(form.ramal)) { toast.error("O ramal deve ter de 3 a 6 dígitos."); return; }
-            if (!form.ddd) { toast.error("Selecione o DDD."); return; }
-            if (!form.tronco) { toast.error("Selecione um tronco."); return; }
-            if (form.pesquisa && !form.pesquisa_id) { toast.error("Selecione uma pesquisa."); return; }
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!/^\d{3,6}$/.test(form.ramal)) {
+              toast.error("O ramal deve ter de 3 a 6 dígitos.");
+              return;
+            }
+            if (!form.ddd) {
+              toast.error("Selecione o DDD.");
+              return;
+            }
+            if (!form.tronco) {
+              toast.error("Selecione um tronco.");
+              return;
+            }
+            if (form.pesquisa && !form.pesquisa_id) {
+              toast.error("Selecione uma pesquisa.");
+              return;
+            }
             mut.mutate();
-        }} className="flex min-h-0 flex-1 flex-col">
+          }}
+          className="flex min-h-0 flex-1 flex-col"
+        >
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
             {/* Um único card para todo o conteúdo do formulário */}
             <div className="space-y-6 rounded-xl border border-border/80 bg-muted/10 p-4 shadow-sm sm:p-5">
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-3 border-b pb-2">
-                <div><h3 className="text-sm font-semibold">Identificação</h3><p className="text-xs text-muted-foreground">Número, nome e identificação das chamadas.</p></div>
-              </div>
-              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5"><Label>Ramal *</Label><Input value={form.ramal} onChange={(e) => setForm({ ...form, ramal: e.target.value.replace(/\D/g, "") })} maxLength={6} inputMode="numeric" placeholder="Ex.: 1000" className="h-10 font-mono" /></div>
-                <div className="space-y-1.5"><Label>Nome</Label><Input value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder="Opcional" className="h-10" /></div>
-                
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5"><Label>DDD *</Label><FieldHelp text="Código de área utilizado nas chamadas." /></div>
-                  <Select value={form.ddd} onValueChange={(ddd) => setForm({ ...form, ddd })}>
-                    <SelectTrigger className="h-10 w-full"><SelectValue placeholder="Selecione o DDD" /></SelectTrigger>
-                    <SelectContent>{listaDDDs.map((ddd) => <SelectItem key={ddd} value={ddd}>{ddd}</SelectItem>)}</SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5"><Label>CallerID</Label><FieldHelp text="Identificação apresentada ao originar chamadas." /></div>
-                  <Input value={form.callerid} onChange={(e) => setForm({ ...form, callerid: e.target.value })} maxLength={32} placeholder="Opcional" className="h-10" />
-                </div>
-              </div>
-            </section>
-
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-3 border-b pb-2">
-                <div><h3 className="text-sm font-semibold">Roteamento</h3><p className="text-xs text-muted-foreground">Tronco principal e alternativas de saída.</p></div>
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5"><Label>Tronco principal *</Label><FieldHelp text="Tronco SIP/PJSIP usado para encaminhar chamadas." /></div>
-                <Select value={form.tronco} onValueChange={(tronco) => setForm({ ...form, tronco, transbordo_troncos: form.transbordo_troncos.filter((t) => t !== tronco) })}>
-                  <SelectTrigger className="h-10 w-full"><SelectValue placeholder="Selecione um tronco" /></SelectTrigger>
-                  <SelectContent>
-                    {troncos.map((t) => <SelectItem key={t.tronco_pjsip} value={t.tronco_pjsip}>{t.nome} {t.tipo ? `(${t.tipo})` : ""}</SelectItem>)}
-                    {troncos.length === 0 && <div className="px-3 py-2 text-sm text-muted-foreground">Nenhum tronco disponível</div>}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="border-b border-border/60 py-3">
-                <div className="flex items-center justify-between gap-4">
-                  <div><p className="text-sm font-medium">Transbordo</p><p className="text-xs text-muted-foreground">Usar troncos alternativos quando o principal falhar.</p></div>
-                  <Switch checked={form.transbordo} onCheckedChange={(transbordo) => setForm({ ...form, transbordo, transbordo_troncos: transbordo ? form.transbordo_troncos : [] })} />
-                </div>
-                {form.transbordo && <div className="mt-3 border-t pt-3"><TransbordoTroncosSelector available={troncosDisponiveisTransbordo} selected={form.transbordo_troncos} onChange={(transbordo_troncos) => setForm({ ...form, transbordo_troncos })} /></div>}
-              </div>
-            </section>
-
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-3 border-b pb-2">
-                <div><h3 className="text-sm font-semibold">Recursos adicionais</h3><p className="text-xs text-muted-foreground">Serviços opcionais deste ramal.</p></div>
-              </div>
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-4 border-b border-border/60 py-3">
-                  <div><p className="text-sm font-medium">Gravação de chamadas</p><p className="text-xs text-muted-foreground">Gravar automaticamente as ligações.</p></div>
-                  <Switch checked={form.gravacao} onCheckedChange={(gravacao) => setForm({ ...form, gravacao })} />
-                </div>
-                {pesquisaEnabled && <div className="border-b border-border/60 py-3">
-                  <div className="flex items-center justify-between gap-4">
-                    <div><p className="text-sm font-medium">Pesquisa de satisfação</p><p className="text-xs text-muted-foreground">Executar pesquisa após a chamada.</p></div>
-                    <Switch checked={form.pesquisa} onCheckedChange={(pesquisa) => setForm({ ...form, pesquisa, pesquisa_id: pesquisa ? form.pesquisa_id : null })} />
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-3 border-b pb-2">
+                  <div>
+                    <h3 className="text-sm font-semibold">Identificação</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Número, nome e identificação das chamadas.
+                    </p>
                   </div>
-                  {form.pesquisa && <div className="mt-3 border-t pt-3">
-                    <Select value={form.pesquisa_id?.toString() ?? ""} onValueChange={(v) => setForm({ ...form, pesquisa_id: Number(v) })}>
-                      <SelectTrigger className="h-10 w-full"><SelectValue placeholder="Selecione uma pesquisa" /></SelectTrigger>
+                </div>
+                <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label>Ramal *</Label>
+                    <Input
+                      value={form.ramal}
+                      onChange={(e) =>
+                        setForm({ ...form, ramal: e.target.value.replace(/\D/g, "") })
+                      }
+                      maxLength={6}
+                      inputMode="numeric"
+                      placeholder="Ex.: 1000"
+                      className="h-10 font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Nome</Label>
+                    <Input
+                      value={form.nome}
+                      onChange={(e) => setForm({ ...form, nome: e.target.value })}
+                      placeholder="Opcional"
+                      className="h-10"
+                    />
+                  </div>
+
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <Label>DDD *</Label>
+                      <FieldHelp text="Código de área utilizado nas chamadas." />
+                    </div>
+                    <Select value={form.ddd} onValueChange={(ddd) => setForm({ ...form, ddd })}>
+                      <SelectTrigger className="h-10 w-full">
+                        <SelectValue placeholder="Selecione o DDD" />
+                      </SelectTrigger>
                       <SelectContent>
-                        {pesquisas.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.nome_pesquisa}</SelectItem>)}
-                        {pesquisas.length === 0 && <div className="px-3 py-2 text-sm text-muted-foreground">Nenhuma pesquisa encontrada</div>}
+                        {listaDDDs.map((ddd) => (
+                          <SelectItem key={ddd} value={ddd}>
+                            {ddd}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
-                  </div>}
-                </div>}
-              </div>
-            </section>
-
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-3 border-b pb-2">
-                <div><h3 className="text-sm font-semibold">Restrições de chamadas</h3><p className="text-xs text-muted-foreground">Ative os tipos de ligação que deseja bloquear.</p></div>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {([
-                  ["fixo", "Chamadas para fixo"],
-                  ["movel", "Chamadas para móvel"],
-                  ["ddi", "Chamadas internacionais (DDI)"],
-                  ["especial", "Números especiais"],
-                  ["cng", "Chamadas CNG"],
-                ] as const).map(([key, label]) => (
-                  <div key={key} className="flex items-center justify-between gap-3 border-b border-border/60 py-2.5">
-                    <span className="text-sm">{label}</span>
-                    <Switch checked={form[key]} onCheckedChange={(checked) => setForm((prev) => ({ ...prev, [key]: checked }))} />
                   </div>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">Chave ativada = tipo de chamada bloqueado.</p>
-            </section>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <Label>CallerID</Label>
+                      <FieldHelp text="Identificação apresentada ao originar chamadas." />
+                    </div>
+                    <Input
+                      value={form.callerid}
+                      onChange={(e) => setForm({ ...form, callerid: e.target.value })}
+                      maxLength={32}
+                      placeholder="Opcional"
+                      className="h-10"
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-3 border-b pb-2">
+                  <div>
+                    <h3 className="text-sm font-semibold">Roteamento</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Tronco principal e alternativas de saída.
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <Label>Tronco principal *</Label>
+                    <FieldHelp text="Tronco SIP/PJSIP usado para encaminhar chamadas." />
+                  </div>
+                  <Select
+                    value={form.tronco}
+                    onValueChange={(tronco) =>
+                      setForm({
+                        ...form,
+                        tronco,
+                        transbordo_troncos: form.transbordo_troncos.filter((t) => t !== tronco),
+                      })
+                    }
+                  >
+                    <SelectTrigger className="h-10 w-full">
+                      <SelectValue placeholder="Selecione um tronco" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {troncos.map((t) => (
+                        <SelectItem key={t.tronco_pjsip} value={t.tronco_pjsip}>
+                          {t.nome} {t.tipo ? `(${t.tipo})` : ""}
+                        </SelectItem>
+                      ))}
+                      {troncos.length === 0 && (
+                        <div className="px-3 py-2 text-sm text-muted-foreground">
+                          Nenhum tronco disponível
+                        </div>
+                      )}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="border-b border-border/60 py-3">
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <p className="text-sm font-medium">Transbordo</p>
+                      <p className="text-xs text-muted-foreground">
+                        Usar troncos alternativos quando o principal falhar.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={form.transbordo}
+                      onCheckedChange={(transbordo) =>
+                        setForm({
+                          ...form,
+                          transbordo,
+                          transbordo_troncos: transbordo ? form.transbordo_troncos : [],
+                        })
+                      }
+                    />
+                  </div>
+                  {form.transbordo && (
+                    <div className="mt-3 border-t pt-3">
+                      <TransbordoTroncosSelector
+                        available={troncosDisponiveisTransbordo}
+                        selected={form.transbordo_troncos}
+                        onChange={(transbordo_troncos) => setForm({ ...form, transbordo_troncos })}
+                      />
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-3 border-b pb-2">
+                  <div>
+                    <h3 className="text-sm font-semibold">Recursos adicionais</h3>
+                    <p className="text-xs text-muted-foreground">Serviços opcionais deste ramal.</p>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-4 border-b border-border/60 py-3">
+                    <div>
+                      <p className="text-sm font-medium">Gravação de chamadas</p>
+                      <p className="text-xs text-muted-foreground">
+                        Gravar automaticamente as ligações.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={form.gravacao}
+                      onCheckedChange={(gravacao) => setForm({ ...form, gravacao })}
+                    />
+                  </div>
+                  {pesquisaEnabled && (
+                    <div className="border-b border-border/60 py-3">
+                      <div className="flex items-center justify-between gap-4">
+                        <div>
+                          <p className="text-sm font-medium">Pesquisa de satisfação</p>
+                          <p className="text-xs text-muted-foreground">
+                            Executar pesquisa após a chamada.
+                          </p>
+                        </div>
+                        <Switch
+                          checked={form.pesquisa}
+                          onCheckedChange={(pesquisa) =>
+                            setForm({
+                              ...form,
+                              pesquisa,
+                              pesquisa_id: pesquisa ? form.pesquisa_id : null,
+                            })
+                          }
+                        />
+                      </div>
+                      {form.pesquisa && (
+                        <div className="mt-3 border-t pt-3">
+                          <Select
+                            value={form.pesquisa_id?.toString() ?? ""}
+                            onValueChange={(v) => setForm({ ...form, pesquisa_id: Number(v) })}
+                          >
+                            <SelectTrigger className="h-10 w-full">
+                              <SelectValue placeholder="Selecione uma pesquisa" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {pesquisas.map((p) => (
+                                <SelectItem key={p.id} value={String(p.id)}>
+                                  {p.nome_pesquisa}
+                                </SelectItem>
+                              ))}
+                              {pesquisas.length === 0 && (
+                                <div className="px-3 py-2 text-sm text-muted-foreground">
+                                  Nenhuma pesquisa encontrada
+                                </div>
+                              )}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-3 border-b pb-2">
+                  <div>
+                    <h3 className="text-sm font-semibold">Restrições de chamadas</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Ative os tipos de ligação que deseja bloquear.
+                    </p>
+                  </div>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {(
+                    [
+                      ["fixo", "Chamadas para fixo"],
+                      ["movel", "Chamadas para móvel"],
+                      ["ddi", "Chamadas internacionais (DDI)"],
+                      ["especial", "Números especiais"],
+                      ["cng", "Chamadas CNG"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <div
+                      key={key}
+                      className="flex items-center justify-between gap-3 border-b border-border/60 py-2.5"
+                    >
+                      <span className="text-sm">{label}</span>
+                      <Switch
+                        checked={form[key]}
+                        onCheckedChange={(checked) =>
+                          setForm((prev) => ({ ...prev, [key]: checked }))
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Chave ativada = tipo de chamada bloqueado.
+                </p>
+              </section>
             </div>
           </div>
           <DialogFooter className="shrink-0 flex-row flex-wrap items-center justify-end gap-2 border-t bg-background px-5 py-4 sm:space-x-0 sm:px-6">
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
+            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+              Cancelar
+            </Button>
             <Button type="submit" disabled={mut.isPending}>
               <Plus className="mr-2 h-4 w-4" />
               {mut.isPending ? "Criando..." : "Criar ramal"}
@@ -885,7 +1079,11 @@ function EditRamalDialog({ tenantId, ramal }: { tenantId: number; ramal: Ramal }
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogTrigger asChild><Button variant="ghost" size="icon" title="Editar ramal"><Pencil className="h-4 w-4" /></Button></DialogTrigger>
+      <DialogTrigger asChild>
+        <Button variant="ghost" size="icon" title="Editar ramal">
+          <Pencil className="h-4 w-4" />
+        </Button>
+      </DialogTrigger>
       <DialogContent className="flex max-h-[90vh] w-[calc(100vw-2rem)] max-w-2xl flex-col gap-0 overflow-hidden rounded-xl border bg-background p-0 shadow-xl sm:max-w-2xl">
         <DialogHeader className="shrink-0 border-b bg-muted/20 px-5 py-5 pr-12 sm:px-6">
           <div className="flex items-center gap-3 text-left">
@@ -894,114 +1092,271 @@ function EditRamalDialog({ tenantId, ramal }: { tenantId: number; ramal: Ramal }
             </div>
             <div className="min-w-0 space-y-1 text-left">
               <DialogTitle className="text-lg">Editar ramal {ramal.ramal}</DialogTitle>
-              <DialogDescription>Atualize as configurações e permissões deste ramal.</DialogDescription>
+              <DialogDescription>
+                Atualize as configurações e permissões deste ramal.
+              </DialogDescription>
             </div>
           </div>
         </DialogHeader>
-        <form onSubmit={(e) => {
-          e.preventDefault();
-          if (!form.tronco) { toast.error("Selecione um tronco."); return; }
-            if (form.pesquisa && !form.pesquisa_id) { toast.error("Selecione uma pesquisa."); return; }
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!form.tronco) {
+              toast.error("Selecione um tronco.");
+              return;
+            }
+            if (form.pesquisa && !form.pesquisa_id) {
+              toast.error("Selecione uma pesquisa.");
+              return;
+            }
             mut.mutate();
-        }} className="flex min-h-0 flex-1 flex-col">
+          }}
+          className="flex min-h-0 flex-1 flex-col"
+        >
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
             {/* Um único card para todo o conteúdo do formulário */}
             <div className="space-y-6 rounded-xl border border-border/80 bg-muted/10 p-4 shadow-sm sm:p-5">
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-3 border-b pb-2">
-                <div><h3 className="text-sm font-semibold">Identificação</h3><p className="text-xs text-muted-foreground">Número, nome e identificação das chamadas.</p></div>
-              </div>
-              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5"><Label>Número do ramal</Label><Input value={ramal.ramal} disabled className="h-10 font-mono" /></div>
-                <div className="space-y-1.5"><Label>Nome</Label><Input value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} placeholder="Opcional" className="h-10" /></div>
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5"><Label>DDD </Label><FieldHelp text="Código de área utilizado nas chamadas." /></div>
-                  <Select value={form.ddd} onValueChange={(ddd) => setForm({ ...form, ddd })}>
-                    <SelectTrigger className="h-10 w-full"><SelectValue placeholder="Selecione o DDD" /></SelectTrigger>
-                    <SelectContent>{listaDDDs.map((ddd) => <SelectItem key={ddd} value={ddd}>{ddd}</SelectItem>)}</SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5"><Label>CallerID</Label><FieldHelp text="Identificação apresentada ao originar chamadas." /></div>
-                  <Input value={form.callerid} onChange={(e) => setForm({ ...form, callerid: e.target.value })} maxLength={32} placeholder="Opcional" className="h-10" />
-                </div>
-              </div>
-            </section>
-
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-3 border-b pb-2">
-                <div><h3 className="text-sm font-semibold">Roteamento</h3><p className="text-xs text-muted-foreground">Tronco principal e alternativas de saída.</p></div>
-              </div>
-              <div className="space-y-1.5">
-                <div className="flex items-center gap-1.5"><Label>Tronco principal *</Label><FieldHelp text="Tronco SIP/PJSIP usado para encaminhar chamadas." /></div>
-                <Select value={form.tronco} onValueChange={(tronco) => setForm({ ...form, tronco, transbordo_troncos: form.transbordo_troncos.filter((t) => t !== tronco) })}>
-                  <SelectTrigger className="h-10 w-full"><SelectValue placeholder="Selecione um tronco" /></SelectTrigger>
-                  <SelectContent>
-                    {troncos.map((t) => <SelectItem key={t.tronco_pjsip} value={t.tronco_pjsip}>{t.nome} {t.tipo ? `(${t.tipo})` : ""}</SelectItem>)}
-                    {troncos.length === 0 && <div className="px-3 py-2 text-sm text-muted-foreground">Nenhum tronco disponível</div>}
-                  </SelectContent>
-                </Select>
-              </div>
-              <div className="border-b border-border/60 py-3">
-                <div className="flex items-center justify-between gap-4">
-                  <div><p className="text-sm font-medium">Transbordo</p><p className="text-xs text-muted-foreground">Usar troncos alternativos quando o principal falhar.</p></div>
-                  <Switch checked={form.transbordo} onCheckedChange={(transbordo) => setForm({ ...form, transbordo, transbordo_troncos: transbordo ? form.transbordo_troncos : [] })} />
-                </div>
-                {form.transbordo && <div className="mt-3 border-t pt-3"><TransbordoTroncosSelector available={troncosDisponiveisTransbordo} selected={form.transbordo_troncos} onChange={(transbordo_troncos) => setForm({ ...form, transbordo_troncos })} /></div>}
-              </div>
-            </section>
-
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-3 border-b pb-2">
-                <div><h3 className="text-sm font-semibold">Recursos adicionais</h3><p className="text-xs text-muted-foreground">Serviços opcionais deste ramal.</p></div>
-              </div>
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-4 border-b border-border/60 py-3">
-                  <div><p className="text-sm font-medium">Gravação de chamadas</p><p className="text-xs text-muted-foreground">Gravar automaticamente as ligações.</p></div>
-                  <Switch checked={form.gravacao} onCheckedChange={(gravacao) => setForm({ ...form, gravacao })} />
-                </div>
-                {pesquisaEnabled && <div className="border-b border-border/60 py-3">
-                  <div className="flex items-center justify-between gap-4">
-                    <div><p className="text-sm font-medium">Pesquisa de satisfação</p><p className="text-xs text-muted-foreground">Executar pesquisa após a chamada.</p></div>
-                    <Switch checked={form.pesquisa} onCheckedChange={(pesquisa) => setForm({ ...form, pesquisa, pesquisa_id: pesquisa ? form.pesquisa_id : null })} />
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-3 border-b pb-2">
+                  <div>
+                    <h3 className="text-sm font-semibold">Identificação</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Número, nome e identificação das chamadas.
+                    </p>
                   </div>
-                  {form.pesquisa && <div className="mt-3 border-t pt-3">
-                    <Select value={form.pesquisa_id?.toString() ?? ""} onValueChange={(v) => setForm({ ...form, pesquisa_id: Number(v) })}>
-                      <SelectTrigger className="h-10 w-full"><SelectValue placeholder="Selecione uma pesquisa" /></SelectTrigger>
+                </div>
+                <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <Label>Número do ramal</Label>
+                    <Input value={ramal.ramal} disabled className="h-10 font-mono" />
+                  </div>
+                  <div className="space-y-1.5">
+                    <Label>Nome</Label>
+                    <Input
+                      value={form.nome}
+                      onChange={(e) => setForm({ ...form, nome: e.target.value })}
+                      placeholder="Opcional"
+                      className="h-10"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <Label>DDD </Label>
+                      <FieldHelp text="Código de área utilizado nas chamadas." />
+                    </div>
+                    <Select value={form.ddd} onValueChange={(ddd) => setForm({ ...form, ddd })}>
+                      <SelectTrigger className="h-10 w-full">
+                        <SelectValue placeholder="Selecione o DDD" />
+                      </SelectTrigger>
                       <SelectContent>
-                        {pesquisas.map((p) => <SelectItem key={p.id} value={String(p.id)}>{p.nome_pesquisa}</SelectItem>)}
-                        {pesquisas.length === 0 && <div className="px-3 py-2 text-sm text-muted-foreground">Nenhuma pesquisa encontrada</div>}
+                        {listaDDDs.map((ddd) => (
+                          <SelectItem key={ddd} value={ddd}>
+                            {ddd}
+                          </SelectItem>
+                        ))}
                       </SelectContent>
                     </Select>
-                  </div>}
-                </div>}
-              </div>
-            </section>
-
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-3 border-b pb-2">
-                <div><h3 className="text-sm font-semibold">Restrições de chamadas</h3><p className="text-xs text-muted-foreground">Ative os tipos de ligação que deseja bloquear.</p></div>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {([
-                  ["fixo", "Chamadas para fixo"],
-                  ["movel", "Chamadas para móvel"],
-                  ["ddi", "Chamadas internacionais (DDI)"],
-                  ["especial", "Números especiais"],
-                  ["cng", "Chamadas CNG"],
-                ] as const).map(([key, label]) => (
-                  <div key={key} className="flex items-center justify-between gap-3 border-b border-border/60 py-2.5">
-                    <span className="text-sm">{label}</span>
-                    <Switch checked={form[key]} onCheckedChange={(checked) => setForm((prev) => ({ ...prev, [key]: checked }))} />
                   </div>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">Chave ativada = tipo de chamada bloqueado.</p>
-            </section>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <Label>CallerID</Label>
+                      <FieldHelp text="Identificação apresentada ao originar chamadas." />
+                    </div>
+                    <Input
+                      value={form.callerid}
+                      onChange={(e) => setForm({ ...form, callerid: e.target.value })}
+                      maxLength={32}
+                      placeholder="Opcional"
+                      className="h-10"
+                    />
+                  </div>
+                </div>
+              </section>
+
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-3 border-b pb-2">
+                  <div>
+                    <h3 className="text-sm font-semibold">Roteamento</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Tronco principal e alternativas de saída.
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <div className="flex items-center gap-1.5">
+                    <Label>Tronco principal *</Label>
+                    <FieldHelp text="Tronco SIP/PJSIP usado para encaminhar chamadas." />
+                  </div>
+                  <Select
+                    value={form.tronco}
+                    onValueChange={(tronco) =>
+                      setForm({
+                        ...form,
+                        tronco,
+                        transbordo_troncos: form.transbordo_troncos.filter((t) => t !== tronco),
+                      })
+                    }
+                  >
+                    <SelectTrigger className="h-10 w-full">
+                      <SelectValue placeholder="Selecione um tronco" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {troncos.map((t) => (
+                        <SelectItem key={t.tronco_pjsip} value={t.tronco_pjsip}>
+                          {t.nome} {t.tipo ? `(${t.tipo})` : ""}
+                        </SelectItem>
+                      ))}
+                      {troncos.length === 0 && (
+                        <div className="px-3 py-2 text-sm text-muted-foreground">
+                          Nenhum tronco disponível
+                        </div>
+                      )}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div className="border-b border-border/60 py-3">
+                  <div className="flex items-center justify-between gap-4">
+                    <div>
+                      <p className="text-sm font-medium">Transbordo</p>
+                      <p className="text-xs text-muted-foreground">
+                        Usar troncos alternativos quando o principal falhar.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={form.transbordo}
+                      onCheckedChange={(transbordo) =>
+                        setForm({
+                          ...form,
+                          transbordo,
+                          transbordo_troncos: transbordo ? form.transbordo_troncos : [],
+                        })
+                      }
+                    />
+                  </div>
+                  {form.transbordo && (
+                    <div className="mt-3 border-t pt-3">
+                      <TransbordoTroncosSelector
+                        available={troncosDisponiveisTransbordo}
+                        selected={form.transbordo_troncos}
+                        onChange={(transbordo_troncos) => setForm({ ...form, transbordo_troncos })}
+                      />
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-3 border-b pb-2">
+                  <div>
+                    <h3 className="text-sm font-semibold">Recursos adicionais</h3>
+                    <p className="text-xs text-muted-foreground">Serviços opcionais deste ramal.</p>
+                  </div>
+                </div>
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-4 border-b border-border/60 py-3">
+                    <div>
+                      <p className="text-sm font-medium">Gravação de chamadas</p>
+                      <p className="text-xs text-muted-foreground">
+                        Gravar automaticamente as ligações.
+                      </p>
+                    </div>
+                    <Switch
+                      checked={form.gravacao}
+                      onCheckedChange={(gravacao) => setForm({ ...form, gravacao })}
+                    />
+                  </div>
+                  {pesquisaEnabled && (
+                    <div className="border-b border-border/60 py-3">
+                      <div className="flex items-center justify-between gap-4">
+                        <div>
+                          <p className="text-sm font-medium">Pesquisa de satisfação</p>
+                          <p className="text-xs text-muted-foreground">
+                            Executar pesquisa após a chamada.
+                          </p>
+                        </div>
+                        <Switch
+                          checked={form.pesquisa}
+                          onCheckedChange={(pesquisa) =>
+                            setForm({
+                              ...form,
+                              pesquisa,
+                              pesquisa_id: pesquisa ? form.pesquisa_id : null,
+                            })
+                          }
+                        />
+                      </div>
+                      {form.pesquisa && (
+                        <div className="mt-3 border-t pt-3">
+                          <Select
+                            value={form.pesquisa_id?.toString() ?? ""}
+                            onValueChange={(v) => setForm({ ...form, pesquisa_id: Number(v) })}
+                          >
+                            <SelectTrigger className="h-10 w-full">
+                              <SelectValue placeholder="Selecione uma pesquisa" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {pesquisas.map((p) => (
+                                <SelectItem key={p.id} value={String(p.id)}>
+                                  {p.nome_pesquisa}
+                                </SelectItem>
+                              ))}
+                              {pesquisas.length === 0 && (
+                                <div className="px-3 py-2 text-sm text-muted-foreground">
+                                  Nenhuma pesquisa encontrada
+                                </div>
+                              )}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </section>
+
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-3 border-b pb-2">
+                  <div>
+                    <h3 className="text-sm font-semibold">Restrições de chamadas</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Ative os tipos de ligação que deseja bloquear.
+                    </p>
+                  </div>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {(
+                    [
+                      ["fixo", "Chamadas para fixo"],
+                      ["movel", "Chamadas para móvel"],
+                      ["ddi", "Chamadas internacionais (DDI)"],
+                      ["especial", "Números especiais"],
+                      ["cng", "Chamadas CNG"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <div
+                      key={key}
+                      className="flex items-center justify-between gap-3 border-b border-border/60 py-2.5"
+                    >
+                      <span className="text-sm">{label}</span>
+                      <Switch
+                        checked={form[key]}
+                        onCheckedChange={(checked) =>
+                          setForm((prev) => ({ ...prev, [key]: checked }))
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Chave ativada = tipo de chamada bloqueado.
+                </p>
+              </section>
             </div>
           </div>
           <DialogFooter className="shrink-0 flex-row flex-wrap items-center justify-end gap-2 border-t bg-background px-5 py-4 sm:space-x-0 sm:px-6">
-            <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancelar</Button>
+            <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+              Cancelar
+            </Button>
             <Button type="submit" disabled={mut.isPending}>
               <Pencil className="mr-2 h-4 w-4" />
               {mut.isPending ? "Salvando..." : "Salvar alterações"}
@@ -1013,7 +1368,17 @@ function EditRamalDialog({ tenantId, ramal }: { tenantId: number; ramal: Ramal }
   );
 }
 
-function NewRamaisLoteDialog({ tenantId, disabled, limite, cadastrados }: { tenantId: number; disabled?: boolean, limite: number; cadastrados: number; }) {
+function NewRamaisLoteDialog({
+  tenantId,
+  disabled,
+  limite,
+  cadastrados,
+}: {
+  tenantId: number;
+  disabled?: boolean;
+  limite: number;
+  cadastrados: number;
+}) {
   const [open, setOpen] = useState(false);
 
   const troncosFn = useServerFn(listTroncos);
@@ -1081,13 +1446,9 @@ function NewRamaisLoteDialog({ tenantId, disabled, limite, cadastrados }: { tena
   const quantidade = Number(form.quantidade);
 
   const limiteAtivo = limite > 0;
-  const disponiveis = limiteAtivo
-    ? Math.max(0, limite - cadastrados)
-    : 1000;
+  const disponiveis = limiteAtivo ? Math.max(0, limite - cadastrados) : 1000;
 
-  const excedeLimite =
-    limiteAtivo &&
-    quantidade > disponiveis;
+  const excedeLimite = limiteAtivo && quantidade > disponiveis;
 
   const faixaValida =
     Number.isInteger(ramalInicial) &&
@@ -1126,7 +1487,8 @@ function NewRamaisLoteDialog({ tenantId, disabled, limite, cadastrados }: { tena
   const queryClient = useQueryClient();
 
   const createLoteMutation = useMutation({
-    mutationFn: (data: Parameters<typeof createLoteFn>[0]["data"]) => createLoteFn({ data }),
+    mutationFn: (data: NonNullable<Parameters<typeof createLoteFn>[0]>["data"]) =>
+      createLoteFn({ data }),
 
     onSuccess: () => {
       toast.success(
@@ -1175,7 +1537,7 @@ function NewRamaisLoteDialog({ tenantId, disabled, limite, cadastrados }: { tena
     if (excedeLimite) {
       toast.error(
         `Limite excedido! Este cliente possui apenas ${disponiveis} ` +
-        `${disponiveis === 1 ? "ramal disponível" : "ramais disponíveis"}.`
+          `${disponiveis === 1 ? "ramal disponível" : "ramais disponíveis"}.`,
       );
       return false;
     }
@@ -1256,317 +1618,330 @@ function NewRamaisLoteDialog({ tenantId, disabled, limite, cadastrados }: { tena
           <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-6">
             {/* Um único card para todo o conteúdo do formulário */}
             <div className="space-y-6 rounded-xl border border-border/80 bg-muted/10 p-4 shadow-sm sm:p-5">
-
-            {/* Resumo da capacidade */}
-            <div className="grid grid-cols-3 gap-2 border-b border-border/60 pb-5 sm:gap-3">
-              <div className="min-w-0 px-2 py-2 text-center sm:px-3">
-                <p className="text-[11px] text-muted-foreground">Cadastrados</p>
-                <p className="mt-1 text-xl font-semibold tabular-nums">{cadastrados}</p>
-              </div>
-              <div className="min-w-0 px-2 py-2 text-center sm:px-3">
-                <p className="text-[11px] text-muted-foreground">Limite</p>
-                <p className="mt-1 text-xl font-semibold tabular-nums">
-                  {limiteAtivo ? limite : "—"}
-                </p>
-              </div>
-              <div className="min-w-0 px-2 py-2 text-center sm:px-3">
-                <p className="text-[11px] text-muted-foreground">Disponíveis</p>
-                <p className="mt-1 text-xl font-semibold tabular-nums">
-                  {limiteAtivo ? disponiveis : "Sem limite"}
-                </p>
-              </div>
-              {limiteAtivo && (
-                <div className="col-span-3 h-1.5 overflow-hidden rounded-full bg-muted">
-                  <div
-                    className="h-full rounded-full bg-primary transition-all"
-                    style={{ width: `${Math.min(100, (cadastrados / limite) * 100)}%` }}
-                  />
+              {/* Resumo da capacidade */}
+              <div className="grid grid-cols-3 gap-2 border-b border-border/60 pb-5 sm:gap-3">
+                <div className="min-w-0 px-2 py-2 text-center sm:px-3">
+                  <p className="text-[11px] text-muted-foreground">Cadastrados</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums">{cadastrados}</p>
                 </div>
-              )}
-            </div>
-
-            {/* Seção 1 */}
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-3 border-b pb-2">
-                <div>
-                  <h3 className="text-sm font-semibold">Faixa de ramais</h3>
-                  <p className="text-xs text-muted-foreground">
-                    Defina o primeiro número e a quantidade de ramais.
+                <div className="min-w-0 px-2 py-2 text-center sm:px-3">
+                  <p className="text-[11px] text-muted-foreground">Limite</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums">
+                    {limiteAtivo ? limite : "—"}
                   </p>
                 </div>
-              </div>
-              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <Label>Número inicial *</Label>
-                    <FieldHelp text="Número do primeiro ramal a ser criado (3 a 6 dígitos)." />
-                  </div>
-                  <Input
-                    value={form.ramal_inicial}
-                    onChange={(e) =>
-                      setForm({ ...form, ramal_inicial: e.target.value.replace(/\D/g, "") })
-                    }
-                    maxLength={6}
-                    inputMode="numeric"
-                    placeholder="Ex.: 1000"
-                    className="h-10 font-mono"
-                  />
+                <div className="min-w-0 px-2 py-2 text-center sm:px-3">
+                  <p className="text-[11px] text-muted-foreground">Disponíveis</p>
+                  <p className="mt-1 text-xl font-semibold tabular-nums">
+                    {limiteAtivo ? disponiveis : "Sem limite"}
+                  </p>
                 </div>
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <Label>Quantidade *</Label>
-                    <FieldHelp text="Quantidade de ramais a criar. Máximo de 1000 por operação e limitado à cota disponível." />
+                {limiteAtivo && (
+                  <div className="col-span-3 h-1.5 overflow-hidden rounded-full bg-muted">
+                    <div
+                      className="h-full rounded-full bg-primary transition-all"
+                      style={{ width: `${Math.min(100, (cadastrados / limite) * 100)}%` }}
+                    />
                   </div>
-                  <Input
-                    type="number"
-                    min={1}
-                    max={Math.min(1000, disponiveis)}
-                    value={form.quantidade}
-                    onChange={(e) =>
-                      setForm({ ...form, quantidade: e.target.value.replace(/\D/g, "") })
-                    }
-                    placeholder="Ex.: 10"
-                    className="h-10"
-                  />
-                </div>
+                )}
               </div>
-              {excedeLimite && (
-                <p className="text-xs font-medium text-destructive">
-                  Quantidade acima da cota: apenas {disponiveis} ramais disponíveis.
-                </p>
-              )}
-              {faixaValida && ultimoRamal !== null && (
-                <div className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 ${
-                  excedeLimite || ultimoRamal > 999999 ? "border-destructive/40 bg-destructive/5" : "bg-muted/30"
-                }`}>
+
+              {/* Seção 1 */}
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-3 border-b pb-2">
                   <div>
-                    <p className="text-xs text-muted-foreground">Prévia da numeração</p>
-                    <p className="mt-1 font-mono text-sm font-semibold">
-                      {form.ramal_inicial} <span className="px-2 text-muted-foreground">até</span> {ultimoRamal}
+                    <h3 className="text-sm font-semibold">Faixa de ramais</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Defina o primeiro número e a quantidade de ramais.
                     </p>
                   </div>
-                  <Badge variant="outline">
-                    {quantidade} {quantidade === 1 ? "ramal" : "ramais"}
-                  </Badge>
                 </div>
-              )}
-            </section>
-
-            {/* Seção 2 */}
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-3 border-b pb-2">
-                <div>
-                  <h3 className="text-sm font-semibold">Configuração de telefonia</h3>
-                  <p className="text-xs text-muted-foreground">
-                    Roteamento e identificação de chamadas.
-                  </p>
-                </div>
-              </div>
-              <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <Label>DDD *</Label>
-                    <FieldHelp text="Código de área utilizado pelos ramais." />
-                  </div>
-                  <Select value={form.ddd} onValueChange={(ddd) => setForm({ ...form, ddd })}>
-                    <SelectTrigger className="h-10 w-full">
-                      <SelectValue placeholder="Selecione o DDD" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {listaDDDs.map((ddd) => (
-                        <SelectItem key={ddd} value={ddd}>{ddd}</SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div className="space-y-1.5">
-                  <div className="flex items-center gap-1.5">
-                    <Label>CallerID</Label>
-                    <FieldHelp text="Identificação apresentada nas chamadas originadas." />
-                  </div>
-                  <Input
-                    className="h-10"
-                    value={form.callerid}
-                    onChange={(e) => setForm({ ...form, callerid: e.target.value })}
-                    maxLength={32}
-                    placeholder="Opcional"
-                  />
-                </div>
-                <div className="space-y-1.5 sm:col-span-2">
-                  <div className="flex items-center gap-1.5">
-                    <Label>Tronco principal *</Label>
-                    <FieldHelp text="Tronco SIP/PJSIP responsável pelo encaminhamento das chamadas." />
-                  </div>
-                  <Select
-                    value={form.tronco}
-                    onValueChange={(tronco) =>
-                      setForm({
-                        ...form,
-                        tronco,
-                        transbordo_troncos: form.transbordo_troncos.filter((item) => item !== tronco),
-                      })
-                    }
-                  >
-                    <SelectTrigger className="h-10 w-full">
-                      <SelectValue placeholder="Selecione um tronco" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {troncos.map((t) => (
-                        <SelectItem key={t.tronco_pjsip} value={t.tronco_pjsip}>
-                          {t.nome} {t.tipo ? `(${t.tipo})` : ""}
-                        </SelectItem>
-                      ))}
-                      {troncos.length === 0 && (
-                        <div className="px-3 py-2 text-sm text-muted-foreground">
-                          Nenhum tronco encontrado
-                        </div>
-                      )}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            </section>
-
-            {/* Seção 3 */}
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-3 border-b pb-2">
-                <div>
-                  <h3 className="text-sm font-semibold">Recursos adicionais</h3>
-                  <p className="text-xs text-muted-foreground">
-                    Ative os recursos opcionais para todos os novos ramais.
-                  </p>
-                </div>
-              </div>
-              <div className="space-y-2">
-                <div className="border-b border-border/60 py-3">
-                  <div className="flex items-center justify-between gap-4">
-                    <div>
-                      <p className="text-sm font-medium">Gravação de chamadas</p>
-                      <p className="text-xs text-muted-foreground">
-                        Gravar automaticamente as chamadas dos novos ramais.
-                      </p>
+                <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <Label>Número inicial *</Label>
+                      <FieldHelp text="Número do primeiro ramal a ser criado (3 a 6 dígitos)." />
                     </div>
-                    <Switch
-                      checked={form.gravacao}
-                      onCheckedChange={(gravacao) => setForm({ ...form, gravacao })}
+                    <Input
+                      value={form.ramal_inicial}
+                      onChange={(e) =>
+                        setForm({ ...form, ramal_inicial: e.target.value.replace(/\D/g, "") })
+                      }
+                      maxLength={6}
+                      inputMode="numeric"
+                      placeholder="Ex.: 1000"
+                      className="h-10 font-mono"
+                    />
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <Label>Quantidade *</Label>
+                      <FieldHelp text="Quantidade de ramais a criar. Máximo de 1000 por operação e limitado à cota disponível." />
+                    </div>
+                    <Input
+                      type="number"
+                      min={1}
+                      max={Math.min(1000, disponiveis)}
+                      value={form.quantidade}
+                      onChange={(e) =>
+                        setForm({ ...form, quantidade: e.target.value.replace(/\D/g, "") })
+                      }
+                      placeholder="Ex.: 10"
+                      className="h-10"
                     />
                   </div>
                 </div>
-                <div className="border-b border-border/60 py-3">
-                  <div className="flex items-center justify-between gap-4">
+                {excedeLimite && (
+                  <p className="text-xs font-medium text-destructive">
+                    Quantidade acima da cota: apenas {disponiveis} ramais disponíveis.
+                  </p>
+                )}
+                {faixaValida && ultimoRamal !== null && (
+                  <div
+                    className={`flex flex-wrap items-center justify-between gap-3 rounded-lg border px-4 py-3 ${
+                      excedeLimite || ultimoRamal > 999999
+                        ? "border-destructive/40 bg-destructive/5"
+                        : "bg-muted/30"
+                    }`}
+                  >
                     <div>
-                      <p className="text-sm font-medium">Transbordo</p>
-                      <p className="text-xs text-muted-foreground">
-                        Encaminhar chamadas por outros troncos quando necessário.
+                      <p className="text-xs text-muted-foreground">Prévia da numeração</p>
+                      <p className="mt-1 font-mono text-sm font-semibold">
+                        {form.ramal_inicial} <span className="px-2 text-muted-foreground">até</span>{" "}
+                        {ultimoRamal}
                       </p>
                     </div>
-                    <Switch
-                      checked={form.transbordo}
-                      onCheckedChange={(transbordo) =>
+                    <Badge variant="outline">
+                      {quantidade} {quantidade === 1 ? "ramal" : "ramais"}
+                    </Badge>
+                  </div>
+                )}
+              </section>
+
+              {/* Seção 2 */}
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-3 border-b pb-2">
+                  <div>
+                    <h3 className="text-sm font-semibold">Configuração de telefonia</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Roteamento e identificação de chamadas.
+                    </p>
+                  </div>
+                </div>
+                <div className="grid min-w-0 gap-4 sm:grid-cols-2">
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <Label>DDD *</Label>
+                      <FieldHelp text="Código de área utilizado pelos ramais." />
+                    </div>
+                    <Select value={form.ddd} onValueChange={(ddd) => setForm({ ...form, ddd })}>
+                      <SelectTrigger className="h-10 w-full">
+                        <SelectValue placeholder="Selecione o DDD" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {listaDDDs.map((ddd) => (
+                          <SelectItem key={ddd} value={ddd}>
+                            {ddd}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div className="space-y-1.5">
+                    <div className="flex items-center gap-1.5">
+                      <Label>CallerID</Label>
+                      <FieldHelp text="Identificação apresentada nas chamadas originadas." />
+                    </div>
+                    <Input
+                      className="h-10"
+                      value={form.callerid}
+                      onChange={(e) => setForm({ ...form, callerid: e.target.value })}
+                      maxLength={32}
+                      placeholder="Opcional"
+                    />
+                  </div>
+                  <div className="space-y-1.5 sm:col-span-2">
+                    <div className="flex items-center gap-1.5">
+                      <Label>Tronco principal *</Label>
+                      <FieldHelp text="Tronco SIP/PJSIP responsável pelo encaminhamento das chamadas." />
+                    </div>
+                    <Select
+                      value={form.tronco}
+                      onValueChange={(tronco) =>
                         setForm({
                           ...form,
-                          transbordo,
-                          transbordo_troncos: transbordo ? form.transbordo_troncos : [],
+                          tronco,
+                          transbordo_troncos: form.transbordo_troncos.filter(
+                            (item) => item !== tronco,
+                          ),
                         })
                       }
-                    />
+                    >
+                      <SelectTrigger className="h-10 w-full">
+                        <SelectValue placeholder="Selecione um tronco" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {troncos.map((t) => (
+                          <SelectItem key={t.tronco_pjsip} value={t.tronco_pjsip}>
+                            {t.nome} {t.tipo ? `(${t.tipo})` : ""}
+                          </SelectItem>
+                        ))}
+                        {troncos.length === 0 && (
+                          <div className="px-3 py-2 text-sm text-muted-foreground">
+                            Nenhum tronco encontrado
+                          </div>
+                        )}
+                      </SelectContent>
+                    </Select>
                   </div>
-                  {form.transbordo && (
-                    <div className="mt-3 border-t pt-3">
-                      <TransbordoTroncosSelector
-                        available={troncosDisponiveisTransbordo}
-                        selected={form.transbordo_troncos}
-                        onChange={(transbordo_troncos) =>
-                          setForm({ ...form, transbordo_troncos })
-                        }
-                      />
-                    </div>
-                  )}
                 </div>
-                {pesquisaEnabled && (
+              </section>
+
+              {/* Seção 3 */}
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-3 border-b pb-2">
+                  <div>
+                    <h3 className="text-sm font-semibold">Recursos adicionais</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Ative os recursos opcionais para todos os novos ramais.
+                    </p>
+                  </div>
+                </div>
+                <div className="space-y-2">
                   <div className="border-b border-border/60 py-3">
                     <div className="flex items-center justify-between gap-4">
                       <div>
-                        <p className="text-sm font-medium">Pesquisa de satisfação</p>
+                        <p className="text-sm font-medium">Gravação de chamadas</p>
                         <p className="text-xs text-muted-foreground">
-                          Executar pesquisa ao finalizar a chamada.
+                          Gravar automaticamente as chamadas dos novos ramais.
                         </p>
                       </div>
                       <Switch
-                        checked={form.pesquisa}
-                        onCheckedChange={(pesquisa) =>
+                        checked={form.gravacao}
+                        onCheckedChange={(gravacao) => setForm({ ...form, gravacao })}
+                      />
+                    </div>
+                  </div>
+                  <div className="border-b border-border/60 py-3">
+                    <div className="flex items-center justify-between gap-4">
+                      <div>
+                        <p className="text-sm font-medium">Transbordo</p>
+                        <p className="text-xs text-muted-foreground">
+                          Encaminhar chamadas por outros troncos quando necessário.
+                        </p>
+                      </div>
+                      <Switch
+                        checked={form.transbordo}
+                        onCheckedChange={(transbordo) =>
                           setForm({
                             ...form,
-                            pesquisa,
-                            pesquisa_id: pesquisa ? form.pesquisa_id : null,
+                            transbordo,
+                            transbordo_troncos: transbordo ? form.transbordo_troncos : [],
                           })
                         }
                       />
                     </div>
-                    {form.pesquisa && (
+                    {form.transbordo && (
                       <div className="mt-3 border-t pt-3">
-                        <Select
-                          value={form.pesquisa_id?.toString() ?? ""}
-                          onValueChange={(value) =>
-                            setForm({ ...form, pesquisa_id: Number(value) })
+                        <TransbordoTroncosSelector
+                          available={troncosDisponiveisTransbordo}
+                          selected={form.transbordo_troncos}
+                          onChange={(transbordo_troncos) =>
+                            setForm({ ...form, transbordo_troncos })
                           }
-                        >
-                          <SelectTrigger className="h-10 w-full">
-                            <SelectValue placeholder="Selecione uma pesquisa" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {pesquisas.map((p) => (
-                              <SelectItem key={p.id} value={String(p.id)}>
-                                {p.nome_pesquisa}
-                              </SelectItem>
-                            ))}
-                            {pesquisas.length === 0 && (
-                              <div className="px-3 py-2 text-sm text-muted-foreground">
-                                Nenhuma pesquisa encontrada
-                              </div>
-                            )}
-                          </SelectContent>
-                        </Select>
+                        />
                       </div>
                     )}
                   </div>
-                )}
-              </div>
-            </section>
-
-            {/* Seção 4 */}
-            <section className="space-y-3">
-              <div className="flex items-center justify-between gap-3 border-b pb-2">
-                <div>
-                  <h3 className="text-sm font-semibold">Restrições de chamadas</h3>
-                  <p className="text-xs text-muted-foreground">
-                    Ative apenas os tipos de ligação que deseja bloquear.
-                  </p>
+                  {pesquisaEnabled && (
+                    <div className="border-b border-border/60 py-3">
+                      <div className="flex items-center justify-between gap-4">
+                        <div>
+                          <p className="text-sm font-medium">Pesquisa de satisfação</p>
+                          <p className="text-xs text-muted-foreground">
+                            Executar pesquisa ao finalizar a chamada.
+                          </p>
+                        </div>
+                        <Switch
+                          checked={form.pesquisa}
+                          onCheckedChange={(pesquisa) =>
+                            setForm({
+                              ...form,
+                              pesquisa,
+                              pesquisa_id: pesquisa ? form.pesquisa_id : null,
+                            })
+                          }
+                        />
+                      </div>
+                      {form.pesquisa && (
+                        <div className="mt-3 border-t pt-3">
+                          <Select
+                            value={form.pesquisa_id?.toString() ?? ""}
+                            onValueChange={(value) =>
+                              setForm({ ...form, pesquisa_id: Number(value) })
+                            }
+                          >
+                            <SelectTrigger className="h-10 w-full">
+                              <SelectValue placeholder="Selecione uma pesquisa" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {pesquisas.map((p) => (
+                                <SelectItem key={p.id} value={String(p.id)}>
+                                  {p.nome_pesquisa}
+                                </SelectItem>
+                              ))}
+                              {pesquisas.length === 0 && (
+                                <div className="px-3 py-2 text-sm text-muted-foreground">
+                                  Nenhuma pesquisa encontrada
+                                </div>
+                              )}
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      )}
+                    </div>
+                  )}
                 </div>
-              </div>
-              <div className="grid gap-2 sm:grid-cols-2">
-                {([
-                  ["fixo", "Chamadas para fixo"],
-                  ["movel", "Chamadas para móvel"],
-                  ["ddi", "Chamadas internacionais (DDI)"],
-                  ["especial", "Números especiais"],
-                  ["cng", "Chamadas CNG"],
-                ] as const).map(([key, label]) => (
-                  <div key={key} className="flex items-center justify-between gap-3 border-b border-border/60 py-2.5">
-                    <span className="text-sm">{label}</span>
-                    <Switch
-                      checked={form[key]}
-                      onCheckedChange={(checked) =>
-                        setForm((prev) => ({ ...prev, [key]: checked }))
-                      }
-                    />
+              </section>
+
+              {/* Seção 4 */}
+              <section className="space-y-3">
+                <div className="flex items-center justify-between gap-3 border-b pb-2">
+                  <div>
+                    <h3 className="text-sm font-semibold">Restrições de chamadas</h3>
+                    <p className="text-xs text-muted-foreground">
+                      Ative apenas os tipos de ligação que deseja bloquear.
+                    </p>
                   </div>
-                ))}
-              </div>
-              <p className="text-xs text-muted-foreground">
-                Chave ativada = tipo de chamada bloqueado.
-              </p>
-            </section>
+                </div>
+                <div className="grid gap-2 sm:grid-cols-2">
+                  {(
+                    [
+                      ["fixo", "Chamadas para fixo"],
+                      ["movel", "Chamadas para móvel"],
+                      ["ddi", "Chamadas internacionais (DDI)"],
+                      ["especial", "Números especiais"],
+                      ["cng", "Chamadas CNG"],
+                    ] as const
+                  ).map(([key, label]) => (
+                    <div
+                      key={key}
+                      className="flex items-center justify-between gap-3 border-b border-border/60 py-2.5"
+                    >
+                      <span className="text-sm">{label}</span>
+                      <Switch
+                        checked={form[key]}
+                        onCheckedChange={(checked) =>
+                          setForm((prev) => ({ ...prev, [key]: checked }))
+                        }
+                      />
+                    </div>
+                  ))}
+                </div>
+                <p className="text-xs text-muted-foreground">
+                  Chave ativada = tipo de chamada bloqueado.
+                </p>
+              </section>
             </div>
           </div>
           <DialogFooter className="shrink-0 flex-row flex-wrap items-center justify-end gap-2 border-t bg-background px-5 py-4 sm:space-x-0 sm:px-6">

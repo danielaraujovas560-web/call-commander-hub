@@ -17,7 +17,7 @@ const failures = new Map();
 
 async function getMaxFailures() {
   const [rows] = await pool.query(
-    `SELECT valor FROM config_geral WHERE chave = 'firewall.max_auth_failures' LIMIT 1`
+    `SELECT valor FROM config_geral WHERE chave = 'firewall.max_auth_failures' LIMIT 1`,
   );
   // Converte para número, caso venha como string do banco
   return rows.length > 0 ? Number(rows[0].valor) : 5; // Valor padrão de segurança (ex: 5)
@@ -160,9 +160,7 @@ async function handleAuthFailure(ip, eventName) {
 }
 
 async function restoreBlacklist() {
-  const [rows] = await pool.query(
-    `SELECT ip FROM firewall_ips WHERE tipo = 'BLACKLIST'`
-  );
+  const [rows] = await pool.query(`SELECT ip FROM firewall_ips WHERE tipo = 'BLACKLIST'`);
 
   console.log(`[firewall] Verificando ${rows.length} IPs da BLACKLIST...`);
 
@@ -187,7 +185,7 @@ async function restoreBlacklist() {
   } catch (error) {
     console.error(
       "[firewall] Falha ao listar regras; usando verificação individual:",
-      error.stderr || error.message
+      error.stderr || error.message,
     );
 
     // Preserva o comportamento original se a consulta falhar.
@@ -216,18 +214,15 @@ async function restoreBlacklist() {
       adicionados++;
     } catch (error) {
       erros++;
-      console.error(
-        `[firewall] Erro ao bloquear ${ip}:`,
-        error.stderr || error.message
-      );
+      console.error(`[firewall] Erro ao bloquear ${ip}:`, error.stderr || error.message);
     }
   }
 
   console.log(
     `[firewall] BLACKLIST sincronizada: ` +
-    `${rows.length} cadastrados, ` +
-    `${adicionados} adicionados, ` +
-    `${erros} erros.`
+      `${rows.length} cadastrados, ` +
+      `${adicionados} adicionados, ` +
+      `${erros} erros.`,
   );
 }
 

@@ -1,16 +1,16 @@
-import { useEffect, useState } from 'react';
-import { QrCode, RefreshCw, LogOut, CheckCircle2, Send, Smartphone } from 'lucide-react';
-import { toast } from 'sonner';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
+import { useEffect, useState } from "react";
+import { QrCode, RefreshCw, LogOut, CheckCircle2, Send, Smartphone } from "lucide-react";
+import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 import {
   conectarBaileysFn,
   statusBaileysFn,
   desconectarBaileysFn,
   testarBaileysFn,
   type BaileysStatus,
-} from '@/lib/integracoes.functions';
+} from "@/lib/integracoes.functions";
 
 interface BaileysQrCardProps {
   integracaoId: number;
@@ -18,13 +18,13 @@ interface BaileysQrCardProps {
 
 export function BaileysQrCard({ integracaoId }: BaileysQrCardProps) {
   const [state, setState] = useState<BaileysStatus>({
-    status: 'disconnected',
+    status: "disconnected",
     qrBase64: null,
     numero: null,
     nome: null,
   });
   const [loading, setLoading] = useState(false);
-  const [telefoneTeste, setTelefoneTeste] = useState('');
+  const [telefoneTeste, setTelefoneTeste] = useState("");
   const [enviandoTeste, setEnviandoTeste] = useState(false);
 
   // Carrega status inicial ao abrir o modal/card
@@ -37,14 +37,14 @@ export function BaileysQrCard({ integracaoId }: BaileysQrCardProps) {
 
   // Polling enquanto aguarda leitura do QR Code
   useEffect(() => {
-    if (state.status !== 'connecting' && state.status !== 'qr_ready') return;
+    if (state.status !== "connecting" && state.status !== "qr_ready") return;
 
     const timer = setInterval(async () => {
       try {
         const updated = await statusBaileysFn({ data: { integracaoId } });
         setState(updated);
-        if (updated.status === 'connected') {
-          toast.success(`WhatsApp conectado (${updated.numero || 'OK'})!`);
+        if (updated.status === "connected") {
+          toast.success(`WhatsApp conectado (${updated.numero || "OK"})!`);
         }
       } catch (_) {}
     }, 2500);
@@ -58,7 +58,7 @@ export function BaileysQrCard({ integracaoId }: BaileysQrCardProps) {
       const res = await conectarBaileysFn({ data: { integracaoId } });
       setState(res);
     } catch (err: any) {
-      toast.error(err?.message || 'Erro ao gerar QR Code');
+      toast.error(err?.message || "Erro ao gerar QR Code");
     } finally {
       setLoading(false);
     }
@@ -69,9 +69,9 @@ export function BaileysQrCard({ integracaoId }: BaileysQrCardProps) {
     try {
       const res = await desconectarBaileysFn({ data: { integracaoId } });
       setState(res);
-      toast.info('Sessão WhatsApp desconectada.');
+      toast.info("Sessão WhatsApp desconectada.");
     } catch (err: any) {
-      toast.error(err?.message || 'Erro ao desconectar');
+      toast.error(err?.message || "Erro ao desconectar");
     } finally {
       setLoading(false);
     }
@@ -82,10 +82,10 @@ export function BaileysQrCard({ integracaoId }: BaileysQrCardProps) {
     setEnviandoTeste(true);
     try {
       await testarBaileysFn({ data: { integracaoId, telefone: telefoneTeste } });
-      toast.success('Mensagem de teste enviada!');
-      setTelefoneTeste('');
+      toast.success("Mensagem de teste enviada!");
+      setTelefoneTeste("");
     } catch (err: any) {
-      toast.error(err?.message || 'Falha no envio de teste');
+      toast.error(err?.message || "Falha no envio de teste");
     } finally {
       setEnviandoTeste(false);
     }
@@ -99,32 +99,30 @@ export function BaileysQrCard({ integracaoId }: BaileysQrCardProps) {
           <span className="font-medium text-sm">Conexão WhatsApp (QR Code)</span>
         </div>
 
-        {state.status === 'connected' && (
+        {state.status === "connected" && (
           <Badge className="bg-emerald-600 hover:bg-emerald-600">
             <CheckCircle2 className="h-3 w-3 mr-1" /> Conectado
           </Badge>
         )}
-        {(state.status === 'connecting' || state.status === 'qr_ready') && (
+        {(state.status === "connecting" || state.status === "qr_ready") && (
           <Badge variant="secondary">Aguardando leitura</Badge>
         )}
-        {state.status === 'disconnected' && (
-          <Badge variant="outline">Desconectado</Badge>
-        )}
+        {state.status === "disconnected" && <Badge variant="outline">Desconectado</Badge>}
       </div>
 
-      {state.status === 'disconnected' && (
+      {state.status === "disconnected" && (
         <div className="flex flex-col items-center justify-center py-6 text-center space-y-3">
           <p className="text-xs text-muted-foreground max-w-xs">
             Gere um QR Code para vincular um número de WhatsApp diretamente a esta integração.
           </p>
           <Button type="button" onClick={handleConectar} disabled={loading}>
             <QrCode className="h-4 w-4 mr-2" />
-            {loading ? 'Iniciando...' : 'Gerar QR Code'}
+            {loading ? "Iniciando..." : "Gerar QR Code"}
           </Button>
         </div>
       )}
 
-      {(state.status === 'connecting' || state.status === 'qr_ready') && (
+      {(state.status === "connecting" || state.status === "qr_ready") && (
         <div className="flex flex-col items-center justify-center py-4 space-y-3">
           {state.qrBase64 ? (
             <div className="p-3 bg-white rounded-xl border shadow-sm">
@@ -136,7 +134,8 @@ export function BaileysQrCard({ integracaoId }: BaileysQrCardProps) {
             </div>
           )}
           <p className="text-xs text-muted-foreground">
-            Abra o WhatsApp no celular &gt; <strong>Dispositivos conectados</strong> &gt; <strong>Conectar dispositivo</strong>
+            Abra o WhatsApp no celular &gt; <strong>Dispositivos conectados</strong> &gt;{" "}
+            <strong>Conectar dispositivo</strong>
           </p>
           <Button type="button" variant="ghost" size="sm" onClick={handleDesconectar}>
             Cancelar
@@ -144,11 +143,11 @@ export function BaileysQrCard({ integracaoId }: BaileysQrCardProps) {
         </div>
       )}
 
-      {state.status === 'connected' && (
+      {state.status === "connected" && (
         <div className="space-y-4">
           <div className="flex items-center justify-between rounded-md border bg-background p-3">
             <div className="text-sm">
-              <p className="font-medium">{state.nome || 'WhatsApp Vinculado'}</p>
+              <p className="font-medium">{state.nome || "WhatsApp Vinculado"}</p>
               <p className="text-xs text-muted-foreground">+{state.numero}</p>
             </div>
             <Button
@@ -175,7 +174,7 @@ export function BaileysQrCard({ integracaoId }: BaileysQrCardProps) {
               disabled={enviandoTeste || !telefoneTeste.trim()}
             >
               <Send className="h-4 w-4 mr-1" />
-              {enviandoTeste ? 'Enviando...' : 'Testar'}
+              {enviandoTeste ? "Enviando..." : "Testar"}
             </Button>
           </div>
         </div>

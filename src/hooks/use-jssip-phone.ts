@@ -50,8 +50,8 @@ export function useJsSipPhone(creds: SipCreds | null) {
       originalOnConnect?.();
     };
 
-    socket.ondisconnect = () => {
-      originalOnDisconnect?.();
+    socket.ondisconnect = (...args) => {
+      originalOnDisconnect?.apply(socket, args);
     };
 
     const ua = new JsSIP.UA({
@@ -143,12 +143,17 @@ export function useJsSipPhone(creds: SipCreds | null) {
             remoteVideoRef.current.srcObject = remoteStream;
             remoteVideoRef.current.play().catch(() => {});
             setHasRemoteVideo(true);
-            ev.track.addEventListener("ended", () => {
-              if (remoteVideoRef.current?.srcObject === remoteStream) {
-                remoteVideoRef.current.srcObject = null;
-                setHasRemoteVideo(false);
-              }
-            }, { once: true });
+            ev.track.addEventListener(
+              "ended",
+              () => {
+                const video = remoteVideoRef.current;
+                if (video && video.srcObject === remoteStream) {
+                  video.srcObject = null;
+                  setHasRemoteVideo(false);
+                }
+              },
+              { once: true },
+            );
           }
         });
       };
@@ -185,9 +190,7 @@ export function useJsSipPhone(creds: SipCreds | null) {
       } catch {}
 
       try {
-        if (socket._ws && socket._ws.readyState !== WebSocket.CLOSED) {
-          socket.disconnect();
-        }
+        socket.disconnect();
       } catch {}
 
       if (uaRef.current === ua) {
@@ -262,7 +265,8 @@ export function useJsSipPhone(creds: SipCreds | null) {
 
   const toggleVideo = useCallback(async () => {
     const session = sessionRef.current;
-    if (!session || !session.isEstablished()) throw new Error("A chamada ainda não está estabelecida");
+    if (!session || !session.isEstablished())
+      throw new Error("A chamada ainda não está estabelecida");
     const pc = session.connection;
     if (!pc) throw new Error("Conexão WebRTC indisponível");
 
@@ -277,10 +281,16 @@ export function useJsSipPhone(creds: SipCreds | null) {
       return;
     }
 
-    if (!navigator.mediaDevices?.getUserMedia) throw new Error("Câmera não disponível neste navegador");
+    if (!navigator.mediaDevices?.getUserMedia)
+      throw new Error("Câmera não disponível neste navegador");
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: false,
-      video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { ideal: 15, max: 24 } },
+      video: {
+        facingMode: "user",
+        width: { ideal: 640 },
+        height: { ideal: 480 },
+        frameRate: { ideal: 15, max: 24 },
+      },
     });
     const track = stream.getVideoTracks()[0];
     if (!track || sessionRef.current !== session || !session.isEstablished()) {
@@ -288,12 +298,16 @@ export function useJsSipPhone(creds: SipCreds | null) {
       throw new Error("A chamada foi encerrada antes de ativar a câmera");
     }
     try {
-      const transceiver = pc.getTransceivers().find((item: RTCRtpTransceiver) =>
-        item.sender?.track?.kind === "video" || item.receiver?.track?.kind === "video"
-      );
+      const transceiver = pc
+        .getTransceivers()
+        .find(
+          (item: RTCRtpTransceiver) =>
+            item.sender?.track?.kind === "video" || item.receiver?.track?.kind === "video",
+        );
       if (transceiver) {
         await transceiver.sender.replaceTrack(track);
-        if (transceiver.direction === "recvonly" || transceiver.direction === "inactive") transceiver.direction = "sendrecv";
+        if (transceiver.direction === "recvonly" || transceiver.direction === "inactive")
+          transceiver.direction = "sendrecv";
       } else {
         pc.addTransceiver(track, { direction: "sendrecv", streams: [stream] });
       }
@@ -307,13 +321,16 @@ export function useJsSipPhone(creds: SipCreds | null) {
         };
         const timeout = setTimeout(() => done(new Error("Tempo limite ao negociar vídeo")), 12000);
         try {
-          const started = session.renegotiate({
-            rtcOfferConstraints: { offerToReceiveAudio: true, offerToReceiveVideo: true },
-            eventHandlers: {
-              succeeded: () => done(),
-              failed: (event: any) => done(new Error(event?.cause || "Falha ao negociar vídeo")),
+          const started = session.renegotiate(
+            {
+              rtcOfferConstraints: { offerToReceiveAudio: true, offerToReceiveVideo: true },
+              eventHandlers: {
+                succeeded: () => done(),
+                failed: (event: any) => done(new Error(event?.cause || "Falha ao negociar vídeo")),
+              },
             },
-          }, () => done());
+            () => done(),
+          );
           if (started === false) done(new Error("Não foi possível iniciar a negociação de vídeo"));
         } catch (error) {
           done(error instanceof Error ? error : new Error(String(error)));
@@ -365,34 +382,34 @@ export function useJsSipPhone(creds: SipCreds | null) {
     }
   }, []);
 
-  const blindTransfer = useCallback(async (extension: string) => {
-    const destino = String(extension || "").trim();
-    if (!/^\d{1,20}$/.test(destino)) return false;
-    // Mesmo fluxo do Invertus Softphone: # + ramal.
-    return sendDTMFSequence("#" + destino);
-  }, [sendDTMFSequence]);
-
-  const startAttendedTransfer = useCallback(async (extension: string) => {
-    const destino = String(extension || "").trim();
-    const session = sessionRef.current;
-    if (!session || !session.isEstablished() || !/^\d{1,20}$/.test(destino)) return false;
-
-    // O Asterisk assume a consulta; não abrimos uma segunda sessão JsSIP.
-    if (!await sendDTMFSequence("*1")) return false;
-    await new Promise((resolve) => setTimeout(resolve, 1200));
-    if (sessionRef.current !== session || !session.isEstablished()) return false;
-    return sendDTMFSequence(destino);
-  }, [sendDTMFSequence]);
-
-  const completeAttendedTransfer = useCallback(
-    () => sendDTMFSequence("*2"),
+  const blindTransfer = useCallback(
+    async (extension: string) => {
+      const destino = String(extension || "").trim();
+      if (!/^\d{1,20}$/.test(destino)) return false;
+      // Mesmo fluxo do Invertus Softphone: # + ramal.
+      return sendDTMFSequence("#" + destino);
+    },
     [sendDTMFSequence],
   );
 
-  const abortAttendedTransfer = useCallback(
-    () => sendDTMFSequence("*1"),
+  const startAttendedTransfer = useCallback(
+    async (extension: string) => {
+      const destino = String(extension || "").trim();
+      const session = sessionRef.current;
+      if (!session || !session.isEstablished() || !/^\d{1,20}$/.test(destino)) return false;
+
+      // O Asterisk assume a consulta; não abrimos uma segunda sessão JsSIP.
+      if (!(await sendDTMFSequence("*1"))) return false;
+      await new Promise((resolve) => setTimeout(resolve, 1200));
+      if (sessionRef.current !== session || !session.isEstablished()) return false;
+      return sendDTMFSequence(destino);
+    },
     [sendDTMFSequence],
   );
+
+  const completeAttendedTransfer = useCallback(() => sendDTMFSequence("*2"), [sendDTMFSequence]);
+
+  const abortAttendedTransfer = useCallback(() => sendDTMFSequence("*1"), [sendDTMFSequence]);
 
   const toggleMute = useCallback(() => {
     const session = sessionRef.current;

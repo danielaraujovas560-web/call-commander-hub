@@ -81,9 +81,9 @@ function ClienteOverview() {
         </div>
       </div>
 
-      {error && (
+      {!!error && (
         <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-          {(error as Error).message}
+          {error instanceof Error ? error.message : String(error)}
         </div>
       )}
       <Tabs defaultValue="visao-geral" className="w-full">
@@ -132,7 +132,8 @@ function ClienteOverview() {
         <TabsContent value="dashboard-geral" className="mt-6">
           <MonitoramentoRamais tenantId={tenantId} />
         </TabsContent>
-        <TabsContent value="dashboard-conferencia" className="mt-6"><MonitoramentoConferencias tenantId={tenantId} />
+        <TabsContent value="dashboard-conferencia" className="mt-6">
+          <MonitoramentoConferencias tenantId={tenantId} />
         </TabsContent>
       </Tabs>
     </div>

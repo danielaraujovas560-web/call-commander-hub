@@ -135,7 +135,7 @@ export const createIa = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
 
-    return await authenticatedAgentFetch(context, "/ia", {
+    return await authenticatedAgentFetch<{ mensagem: string; id: number }>(context, "/ia", {
       method: "POST",
       tenantId,
       body: data,
@@ -157,7 +157,7 @@ export const updateIa = createServerFn({ method: "POST" })
 
     const { id, ...body } = data;
 
-    return await authenticatedAgentFetch(context, `/ia/${id}`, {
+    return await authenticatedAgentFetch<{ mensagem: string }>(context, `/ia/${id}`, {
       method: "PUT",
       tenantId,
       body,
@@ -177,7 +177,7 @@ export const deleteIa = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
 
-    return await authenticatedAgentFetch(context, `/ia/${data.id}`, {
+    return await authenticatedAgentFetch<undefined>(context, `/ia/${data.id}`, {
       method: "DELETE",
       tenantId,
     });
@@ -191,7 +191,7 @@ export const createIaVoice = createServerFn({
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
 
-    return await authenticatedAgentFetch(context, "/ia-voices", {
+    return await authenticatedAgentFetch<{ mensagem: string; id: number }>(context, "/ia-voices", {
       method: "POST",
       tenantId,
       body: data,
@@ -215,7 +215,7 @@ export const updateIaVoice = createServerFn({
 
     const { id, ...body } = data;
 
-    return await authenticatedAgentFetch(context, `/ia-voices/${id}`, {
+    return await authenticatedAgentFetch<{ mensagem: string }>(context, `/ia-voices/${id}`, {
       method: "PUT",
       tenantId,
       body,
@@ -237,7 +237,7 @@ export const deleteIaVoice = createServerFn({
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
 
-    return await authenticatedAgentFetch(context, `/ia-voices/${data.id}`, {
+    return await authenticatedAgentFetch<undefined>(context, `/ia-voices/${data.id}`, {
       method: "DELETE",
       tenantId,
     });

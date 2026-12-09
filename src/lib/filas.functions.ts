@@ -60,10 +60,7 @@ const FilaBaseSchema = z.object({
   ativo: z.boolean().default(true),
   pesquisa: z.boolean().default(false),
   pesquisa_id: z.number().int().positive().optional(),
-  transbordo_entrada: z
-    .enum(["ramal", "fila", "externo", "integracao"])
-    .nullable()
-    .optional(),
+  transbordo_entrada: z.enum(["ramal", "fila", "externo", "integracao"]).nullable().optional(),
   transbordo_destino: z.string().trim().max(120).nullable().optional(),
 });
 

@@ -14,6 +14,7 @@ import { CdrExportButton } from "@/components/cdr-export-button";
 
 export interface ReportFilterValues {
   linkedid?: string;
+  contexto?: string;
   origem?: string;
   destino?: string;
   status?: string;

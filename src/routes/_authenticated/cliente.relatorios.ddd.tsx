@@ -155,67 +155,49 @@ function Page() {
   // --- TRATAMENTO DE DADOS (MAPA) ---
   const rowsMapaEnt = useMemo(() => {
     if (Array.isArray(mapEnt.data?.rows)) return mapEnt.data.rows;
-    if (Array.isArray(mapEnt.data?.data)) return mapEnt.data.data;
-    if (Array.isArray(mapEnt.data)) return mapEnt.data;
     return [];
   }, [mapEnt.data]);
 
   const rowsMapaSai = useMemo(() => {
     if (Array.isArray(mapSai.data?.rows)) return mapSai.data.rows;
-    if (Array.isArray(mapSai.data?.data)) return mapSai.data.data;
-    if (Array.isArray(mapSai.data)) return mapSai.data;
     return [];
   }, [mapSai.data]);
 
   const rowsDetalheUf = useMemo(() => {
     if (!queryDetalheUf.data) return [];
     if (Array.isArray(queryDetalheUf.data?.rows)) return queryDetalheUf.data.rows;
-    if (Array.isArray(queryDetalheUf.data?.data)) return queryDetalheUf.data.data;
-    if (Array.isArray(queryDetalheUf.data)) return queryDetalheUf.data;
     return [];
   }, [queryDetalheUf.data]);
 
   // --- TRATAMENTO DE DADOS (TABELAS) ---
   const rowsEntrada = useMemo(() => {
     if (Array.isArray(ent.data?.rows)) return ent.data.rows;
-    if (Array.isArray(ent.data?.data)) return ent.data.data;
-    if (Array.isArray(ent.data)) return ent.data;
     return [];
   }, [ent.data]);
 
   const rowsSaida = useMemo(() => {
     if (Array.isArray(sai.data?.rows)) return sai.data.rows;
-    if (Array.isArray(sai.data?.data)) return sai.data.data;
-    if (Array.isArray(sai.data)) return sai.data;
     return [];
   }, [sai.data]);
 
   // --- TRATAMENTO DE DADOS RANK DDD ---
   const rowsRankEnt = useMemo(() => {
     if (Array.isArray(rankEntrada.data?.rows)) return rankEntrada.data.rows;
-    if (Array.isArray(rankEntrada.data?.data)) return rankEntrada.data.data;
-    if (Array.isArray(rankEntrada.data)) return rankEntrada.data;
     return [];
   }, [rankEntrada.data]);
 
   const rowsRankSai = useMemo(() => {
     if (Array.isArray(rankSaida.data?.rows)) return rankSaida.data.rows;
-    if (Array.isArray(rankSaida.data?.data)) return rankSaida.data.data;
-    if (Array.isArray(rankSaida.data)) return rankSaida.data;
     return [];
   }, [rankSaida.data]);
 
   const rowsRankEntAtendidas = useMemo(() => {
     if (Array.isArray(rankEntradaAtendidas.data?.rows)) return rankEntradaAtendidas.data.rows;
-    if (Array.isArray(rankEntradaAtendidas.data?.data)) return rankEntradaAtendidas.data.data;
-    if (Array.isArray(rankEntradaAtendidas.data)) return rankEntradaAtendidas.data;
     return [];
   }, [rankEntradaAtendidas.data]);
 
   const rowsRankSaiAtendidas = useMemo(() => {
     if (Array.isArray(rankSaidaAtendidas.data?.rows)) return rankSaidaAtendidas.data.rows;
-    if (Array.isArray(rankSaidaAtendidas.data?.data)) return rankSaidaAtendidas.data.data;
-    if (Array.isArray(rankSaidaAtendidas.data)) return rankSaidaAtendidas.data;
     return [];
   }, [rankSaidaAtendidas.data]);
 

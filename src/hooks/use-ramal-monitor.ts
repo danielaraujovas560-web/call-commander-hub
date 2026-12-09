@@ -65,7 +65,7 @@ export function useRamalMonitor(tenantId?: number) {
     let timerReconexao: ReturnType<typeof setTimeout> | null = null;
 
     async function conectar() {
-      if (cancelled) return;
+      if (cancelled || !tenantId) return;
 
       // 1. Se já existir um socket antigo, desvincula eventos e fecha antes de criar outro
       if (ws) {
@@ -78,7 +78,7 @@ export function useRamalMonitor(tenantId?: number) {
       }
 
       try {
-        const { ticket } = await getRamalMonitorTicket({ data: { tenant_id: tenantId } });
+        const { ticket } = await getRamalMonitorTicket({ data: { tenant_id: String(tenantId) } });
 
         if (cancelled) return;
 

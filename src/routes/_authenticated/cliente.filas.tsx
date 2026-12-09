@@ -39,12 +39,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  Dialog,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   ManagementDialogContent as DialogContent,
   ManagementDialogHeader as DialogHeader,
@@ -126,6 +121,8 @@ function FilasPage() {
 
   const count = data?.filas.length ?? 0;
   const atLimit = max > 0 && count >= max;
+
+  if (!tenantId) return null;
 
   return (
     <div className="space-y-4 p-2 md:p-3">
@@ -402,7 +399,7 @@ function AgentesDialog({
               </SelectTrigger>
               <SelectContent>
                 {ramais.map((r) => (
-                  <SelectItem key={r.id} value={String(r.ramal)}>
+                  <SelectItem key={r.endpoint_id ?? r.ramal} value={String(r.ramal)}>
                     {r.ramal_nome ? r.ramal_nome.replace(/-/g, " ") : "(sem nome)"} — {r.ramal}
                   </SelectItem>
                 ))}
@@ -451,11 +448,10 @@ function FilaFormDialog({
   const mohAudiosFn = useServerFn(listAudios);
   const { data: responseAudios } = useQuery({
     queryKey: ["audios", tenantId, "musica_espera"],
-    queryFn: () =>
-      mohAudiosFn({ data: { tenant_id: tenantId, tipo: "musica_espera" } }),
+    queryFn: () => mohAudiosFn({ data: { tenant_id: tenantId, tipo: "musica_espera" } }),
     enabled: open && !!tenantId,
   });
-  const mohAudios = responseAudios?.audios || responseAudios || [];
+  const mohAudios = responseAudios?.audios ?? [];
 
   const pesquisasFn = useServerFn(listPesquisaSatisfacao);
   const { data: pesquisasData } = useQuery({
@@ -519,10 +515,10 @@ function FilaFormDialog({
     description: fila?.description ?? "",
     musiconhold: (fila?.musiconhold as string) ?? "musiconhold-default",
     strategy: (fila?.strategy as string) ?? "ringall",
-    timeout: fila?.timeout ?? 15,
-    retry: fila?.retry ?? 5,
+    timeout: (fila?.timeout ?? 15) as number | null,
+    retry: (fila?.retry ?? 5) as number | null,
     ringinuse: fila?.ringinuse ?? "",
-    fila_timeout: fila?.fila_timeout ?? 30,
+    fila_timeout: (fila?.fila_timeout ?? 30) as number | null,
     gravacao: fila?.gravacao ?? false,
     pesquisa: fila?.pesquisa ?? false,
     pesquisa_id: fila?.pesquisa_id ?? null,
@@ -537,10 +533,10 @@ function FilaFormDialog({
         description: fila?.description ?? "",
         musiconhold: (fila?.musiconhold as string) ?? "musiconhold-default",
         strategy: (fila?.strategy as string) ?? "ringall",
-        timeout: fila?.timeout ?? 15,
-        retry: fila?.retry ?? 5,
+        timeout: (fila?.timeout ?? 15) as number | null,
+        retry: (fila?.retry ?? 5) as number | null,
         ringinuse: fila?.ringinuse ?? "",
-        fila_timeout: fila?.fila_timeout ?? 30,
+        fila_timeout: (fila?.fila_timeout ?? 30) as number | null,
         gravacao: fila?.gravacao ?? false,
         pesquisa: fila?.pesquisa ?? false,
         pesquisa_id: fila?.pesquisa_id ?? null,
@@ -570,11 +566,7 @@ function FilaFormDialog({
         description: form.description,
         musiconhold: form.musiconhold,
         strategy: form.strategy as
-          | "ringall"
-          | "rrmemory"
-          | "leastrecent"
-          | "fewestcalls"
-          | "random",
+          "ringall" | "rrmemory" | "leastrecent" | "fewestcalls" | "random",
         timeout: Number(form.timeout) || 0,
         fila_timeout: Number(form.fila_timeout) || 0,
         retry: Number(form.retry) || 0,
@@ -714,142 +706,142 @@ function FilaFormDialog({
             </Select>
           </div>
 
+          <div className="space-y-1">
+            <div className="flex items-center gap-1.5">
+              <Label>Transbordo de entrada</Label>
+              <FieldHelp text="Destino alternativo caso a fila atinja o tempo limite ou não haja agentes disponíveis." />
+            </div>
+            <Select
+              value={form.transbordo_entrada || "nenhum"}
+              onValueChange={(v) =>
+                setForm({
+                  ...form,
+                  transbordo_entrada: v === "nenhum" ? "" : v,
+                  transbordo_destino: "",
+                })
+              }
+            >
+              <SelectTrigger>
+                <SelectValue placeholder="Sem transbordo" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="nenhum">Sem transbordo</SelectItem>
+                <SelectItem value="ramal">Ramal</SelectItem>
+                <SelectItem value="fila">Fila</SelectItem>
+                <SelectItem value="externo">Número Externo</SelectItem>
+                <SelectItem value="integracao">Integração (WhatsApp / Webhook)</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+
+          {form.transbordo_entrada === "ramal" && (
             <div className="space-y-1">
-              <div className="flex items-center gap-1.5">
-                <Label>Transbordo de entrada</Label>
-                <FieldHelp text="Destino alternativo caso a fila atinja o tempo limite ou não haja agentes disponíveis." />
-              </div>
+              <Label>Ramal de destino *</Label>
               <Select
-                value={form.transbordo_entrada || "nenhum"}
-                onValueChange={(v) =>
-                  setForm({
-                    ...form,
-                    transbordo_entrada: v === "nenhum" ? "" : v,
-                    transbordo_destino: "",
-                  })
-                }
+                value={form.transbordo_destino}
+                onValueChange={(v) => setForm({ ...form, transbordo_destino: v })}
               >
                 <SelectTrigger>
-                  <SelectValue placeholder="Sem transbordo" />
+                  <SelectValue placeholder="Selecione o ramal" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="nenhum">Sem transbordo</SelectItem>
-                  <SelectItem value="ramal">Ramal</SelectItem>
-                  <SelectItem value="fila">Fila</SelectItem>
-                  <SelectItem value="externo">Número Externo</SelectItem>
-                  <SelectItem value="integracao">Integração (WhatsApp / Webhook)</SelectItem>
+                  {ramais
+                    .filter((r) => Boolean(r.endpoint_id))
+                    .map((r) => (
+                      <SelectItem key={r.endpoint_id ?? r.ramal} value={String(r.endpoint_id)}>
+                        {r.ramal_nome ? r.ramal_nome.replace(/-/g, " ") : "(sem nome)"} — {r.ramal}
+                      </SelectItem>
+                    ))}
                 </SelectContent>
               </Select>
             </div>
+          )}
 
-            {form.transbordo_entrada === "ramal" && (
+          {form.transbordo_entrada === "fila" && (
+            <div className="space-y-1">
+              <Label>Fila de destino *</Label>
+              <Select
+                value={form.transbordo_destino}
+                onValueChange={(v) => setForm({ ...form, transbordo_destino: v })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione a fila" />
+                </SelectTrigger>
+                <SelectContent>
+                  {outrasFilas.map((item) => (
+                    <SelectItem key={item.name} value={item.name}>
+                      {item.display_name}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
+
+          {form.transbordo_entrada === "externo" && (
+            <div className="grid grid-cols-2 gap-2">
               <div className="space-y-1">
-                <Label>Ramal de destino *</Label>
-                <Select
-                  value={form.transbordo_destino}
-                  onValueChange={(v) => setForm({ ...form, transbordo_destino: v })}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione o ramal" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {ramais
-                      .filter((r) => Boolean(r.endpoint_id))
-                      .map((r) => (
-                        <SelectItem key={r.id} value={String(r.endpoint_id)}>
-                          {r.ramal_nome ? r.ramal_nome.replace(/-/g, " ") : "(sem nome)"} — {r.ramal}
-                        </SelectItem>
-                      ))}
-                  </SelectContent>
-                </Select>
+                <Label>Número externo *</Label>
+                <Input
+                  placeholder="Ex: 27999999999"
+                  value={numExt}
+                  onChange={(e) => {
+                    const apenasDigitos = e.target.value.replace(/\D/g, "");
+                    setForm({
+                      ...form,
+                      transbordo_destino: troncoExt
+                        ? `${apenasDigitos}/${troncoExt}`
+                        : apenasDigitos,
+                    });
+                  }}
+                />
               </div>
-            )}
-
-            {form.transbordo_entrada === "fila" && (
               <div className="space-y-1">
-                <Label>Fila de destino *</Label>
+                <Label>Tronco de saída *</Label>
                 <Select
-                  value={form.transbordo_destino}
-                  onValueChange={(v) => setForm({ ...form, transbordo_destino: v })}
+                  value={troncoExt}
+                  onValueChange={(v) =>
+                    setForm({
+                      ...form,
+                      transbordo_destino: `${numExt}/${v}`,
+                    })
+                  }
                 >
                   <SelectTrigger>
-                    <SelectValue placeholder="Selecione a fila" />
+                    <SelectValue placeholder="Selecione o tronco" />
                   </SelectTrigger>
                   <SelectContent>
-                    {outrasFilas.map((item) => (
-                      <SelectItem key={item.name} value={item.name}>
-                        {item.display_name}
+                    {troncos.map((t: any) => (
+                      <SelectItem key={t.name} value={t.name}>
+                        {t.display_name || t.nome || t.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
                 </Select>
               </div>
-            )}
+            </div>
+          )}
 
-            {form.transbordo_entrada === "externo" && (
-              <div className="grid grid-cols-2 gap-2">
-                <div className="space-y-1">
-                  <Label>Número externo *</Label>
-                  <Input
-                    placeholder="Ex: 27999999999"
-                    value={numExt}
-                    onChange={(e) => {
-                      const apenasDigitos = e.target.value.replace(/\D/g, "");
-                      setForm({
-                        ...form,
-                        transbordo_destino: troncoExt
-                          ? `${apenasDigitos}/${troncoExt}`
-                          : apenasDigitos,
-                      });
-                    }}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <Label>Tronco de saída *</Label>
-                  <Select
-                    value={troncoExt}
-                    onValueChange={(v) =>
-                      setForm({
-                        ...form,
-                        transbordo_destino: `${numExt}/${v}`,
-                      })
-                    }
-                  >
-                    <SelectTrigger>
-                      <SelectValue placeholder="Selecione o tronco" />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {troncos.map((t: any) => (
-                        <SelectItem key={t.name} value={t.name}>
-                          {t.display_name || t.nome || t.name}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            )}
-
-            {form.transbordo_entrada === "integracao" && (
-              <div className="space-y-1">
-                <Label>Integração *</Label>
-                <Select
-                  value={form.transbordo_destino}
-                  onValueChange={(v) => setForm({ ...form, transbordo_destino: v })}
-                >
-                  <SelectTrigger>
-                    <SelectValue placeholder="Selecione a integração" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    {integracoes.map((intg: any) => (
-                      <SelectItem key={intg.id} value={String(intg.id)}>
-                        {intg.nome}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </div>
-            )}
+          {form.transbordo_entrada === "integracao" && (
+            <div className="space-y-1">
+              <Label>Integração *</Label>
+              <Select
+                value={form.transbordo_destino}
+                onValueChange={(v) => setForm({ ...form, transbordo_destino: v })}
+              >
+                <SelectTrigger>
+                  <SelectValue placeholder="Selecione a integração" />
+                </SelectTrigger>
+                <SelectContent>
+                  {integracoes.map((intg: any) => (
+                    <SelectItem key={intg.id} value={String(intg.id)}>
+                      {intg.nome}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+          )}
 
           <div className="w-full flex items-center gap-2 rounded-md border p-3">
             <Switch

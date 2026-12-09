@@ -36,10 +36,15 @@ router.get("/gravacoes/:tipo/:linkedid", authMiddleware, async (req, res) => {
       return res.status(404).json({ erro: "Registro de gravação não encontrado no banco" });
     }
 
-    // Extrai apenas o arquivo final de forma segura (ex: arquivo.wav)
-    const arquivo = `${path.basename(chamada.nome_gravacao)}.wav`;
-    // Monta o caminho completo no disco do Asterisk
-    const caminho = path.join(GRAVACAO_BASE, tipo, `t${tenant}`, arquivo);
+    // Usa o caminho relativo salvo no banco (ex: t1/2026/12/08/arquivo)
+    const baseTenant = path.resolve(GRAVACAO_BASE, tipo, `t${tenant}`);
+    const caminho = path.resolve(GRAVACAO_BASE, tipo, `${chamada.nome_gravacao}.wav`);
+
+    if (!caminho.startsWith(baseTenant + path.sep)) {
+      return res.status(403).json({ erro: "Caminho de gravação inválido para este tenant" });
+    }
+
+    const arquivo = path.basename(caminho);
 
     // 4. Verifica se o arquivo existe e faz o stream dele
     await fs.access(caminho);

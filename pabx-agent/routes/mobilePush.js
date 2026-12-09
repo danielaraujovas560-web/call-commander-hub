@@ -30,75 +30,63 @@ function createMobilePushRouter({ pool }) {
     next();
   });
 
+  router.put("/devices", async (req, res) => {
+    const tenantId = req.ramalTenantId;
+    const ramal = String(req.ramalEndpointId);
 
-router.put("/devices", async (req, res) => {
-  const tenantId = req.ramalTenantId;
-  const ramal = String(req.ramalEndpointId);
+    const { deviceId, token, brand } = req.body || {};
 
-  const { deviceId, token, brand } = req.body || {};
-
-  if (!["invertus", "alpha"].includes(brand)) {
-    return res.status(400).json({
-      error: "Marca inválida"
-    });
-  }
-
-  if (
-    typeof deviceId !== "string" ||
-    !/^[a-zA-Z0-9._:-]{8,128}$/.test(deviceId)
-  ) {
-    return res.status(400).json({
-      error: "deviceId inválido"
-    });
-  }
-
-  if (
-    typeof token !== "string" ||
-    token.length < 40 ||
-    token.length > 512 ||
-    /\s/.test(token)
-  ) {
-    return res.status(400).json({
-      error: "Token FCM inválido"
-    });
-  }
-
-  let connection;
-
-  try {
-    connection = await pool.getConnection();
-    await connection.beginTransaction();
-
-    // Impede que o UPSERT altere outro dispositivo
-    // apenas porque ele já possui o mesmo token.
-    const [tokenExistente] = await connection.execute(
-      `SELECT id, device_id
-       FROM softphone_mobile_devices
-       WHERE fcm_token = ?
-       FOR UPDATE`,
-      [token]
-    );
-
-    if (
-      tokenExistente.length &&
-      tokenExistente[0].device_id !== deviceId
-    ) {
-      await connection.rollback();
-
-      console.warn("[FCM] Conflito de token:", {
-        brand,
-        ramal
-      });
-
-      return res.status(409).json({
-        error: "Token FCM associado a outro dispositivo"
+    if (!["invertus", "alpha"].includes(brand)) {
+      return res.status(400).json({
+        error: "Marca inválida",
       });
     }
 
-    // Cria dispositivo novo ou atualiza o existente.
-    // Preserva o ID quando device_id já existe.
-    await connection.execute(
-      `INSERT INTO softphone_mobile_devices
+    if (typeof deviceId !== "string" || !/^[a-zA-Z0-9._:-]{8,128}$/.test(deviceId)) {
+      return res.status(400).json({
+        error: "deviceId inválido",
+      });
+    }
+
+    if (typeof token !== "string" || token.length < 40 || token.length > 512 || /\s/.test(token)) {
+      return res.status(400).json({
+        error: "Token FCM inválido",
+      });
+    }
+
+    let connection;
+
+    try {
+      connection = await pool.getConnection();
+      await connection.beginTransaction();
+
+      // Impede que o UPSERT altere outro dispositivo
+      // apenas porque ele já possui o mesmo token.
+      const [tokenExistente] = await connection.execute(
+        `SELECT id, device_id
+       FROM softphone_mobile_devices
+       WHERE fcm_token = ?
+       FOR UPDATE`,
+        [token],
+      );
+
+      if (tokenExistente.length && tokenExistente[0].device_id !== deviceId) {
+        await connection.rollback();
+
+        console.warn("[FCM] Conflito de token:", {
+          brand,
+          ramal,
+        });
+
+        return res.status(409).json({
+          error: "Token FCM associado a outro dispositivo",
+        });
+      }
+
+      // Cria dispositivo novo ou atualiza o existente.
+      // Preserva o ID quando device_id já existe.
+      await connection.execute(
+        `INSERT INTO softphone_mobile_devices
        (
          tenant_id,
          ramal,
@@ -116,52 +104,50 @@ router.put("/devices", async (req, res) => {
          brand = VALUES(brand),
          enabled = 1,
          last_seen_at = CURRENT_TIMESTAMP`,
-      [tenantId, ramal, deviceId, token, brand]
-    );
+        [tenantId, ramal, deviceId, token, brand],
+      );
 
-    const [rows] = await connection.execute(
-      `SELECT id
+      const [rows] = await connection.execute(
+        `SELECT id
        FROM softphone_mobile_devices
        WHERE device_id = ?`,
-      [deviceId]
-    );
+        [deviceId],
+      );
 
-    await connection.commit();
+      await connection.commit();
 
-    console.log("[FCM] Dispositivo sincronizado:", {
-      id: rows[0]?.id,
-      tenantId,
-      ramal,
-      brand
-    });
-
-    return res.json({
-      ok: true,
-      ramal,
-      brand
-    });
-
-  } catch (err) {
-    if (connection) {
-      await connection.rollback().catch(() => {});
-    }
-
-    console.error("[FCM] Cadastro:", err.code || err.message);
-
-    if (err.code === "ER_DUP_ENTRY") {
-      return res.status(409).json({
-        error: "Conflito de identificador ou token FCM"
+      console.log("[FCM] Dispositivo sincronizado:", {
+        id: rows[0]?.id,
+        tenantId,
+        ramal,
+        brand,
       });
+
+      return res.json({
+        ok: true,
+        ramal,
+        brand,
+      });
+    } catch (err) {
+      if (connection) {
+        await connection.rollback().catch(() => {});
+      }
+
+      console.error("[FCM] Cadastro:", err.code || err.message);
+
+      if (err.code === "ER_DUP_ENTRY") {
+        return res.status(409).json({
+          error: "Conflito de identificador ou token FCM",
+        });
+      }
+
+      return res.status(500).json({
+        error: "Falha ao cadastrar dispositivo",
+      });
+    } finally {
+      if (connection) connection.release();
     }
-
-    return res.status(500).json({
-      error: "Falha ao cadastrar dispositivo"
-    });
-
-  } finally {
-    if (connection) connection.release();
-  }
-});
+  });
 
   router.delete("/devices/:deviceId", async (req, res) => {
     try {
@@ -185,7 +171,6 @@ async function getDevices(pool, tenantId, ramal) {
   );
   return devices;
 }
-
 
 async function sendToToken(pool, tenantId, device, data, ttl) {
   const brand = device.brand;
@@ -222,7 +207,6 @@ async function sendToToken(pool, tenantId, device, data, ttl) {
       ok: true,
       messageId,
     };
-
   } catch (err) {
     const code = err.code || "unknown";
 
@@ -237,16 +221,18 @@ async function sendToToken(pool, tenantId, device, data, ttl) {
     if (code === "messaging/registration-token-not-registered") {
       // Só desabilita o token se ele não foi atualizado
       // enquanto a mensagem era enviada.
-      await pool.execute(
-        `UPDATE softphone_mobile_devices
+      await pool
+        .execute(
+          `UPDATE softphone_mobile_devices
          SET enabled = 0
          WHERE id = ?
            AND tenant_id = ?
            AND fcm_token = ?`,
-        [device.id, tenantId, device.fcm_token]
-      ).catch(e => {
-        console.error("[FCM] Falha desabilitando token:", e.message);
-      });
+          [device.id, tenantId, device.fcm_token],
+        )
+        .catch((e) => {
+          console.error("[FCM] Falha desabilitando token:", e.message);
+        });
     }
 
     return {

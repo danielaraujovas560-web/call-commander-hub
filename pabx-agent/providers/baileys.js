@@ -4,7 +4,8 @@ const pino = require("pino");
 const QRCode = require("qrcode");
 const pool = require("../config/db");
 
-const SESSIONS_DIR = process.env.BAILEYS_SESSIONS_DIR || path.join(__dirname, "../.baileys-sessions");
+const SESSIONS_DIR =
+  process.env.BAILEYS_SESSIONS_DIR || path.join(__dirname, "../.baileys-sessions");
 if (!fs.existsSync(SESSIONS_DIR)) {
   fs.mkdirSync(SESSIONS_DIR, { recursive: true });
 }
@@ -107,7 +108,10 @@ async function startSession(integracaoId, tenantId) {
           cachedWaVersion = fallback.version;
           console.log(`[Baileys][${id}] Versão WA Web (fallback) obtida:`, cachedWaVersion);
         } catch (verErr) {
-          console.warn(`[Baileys][${id}] Falha ao buscar versão WA, usando padrão:`, verErr.message);
+          console.warn(
+            `[Baileys][${id}] Falha ao buscar versão WA, usando padrão:`,
+            verErr.message,
+          );
         }
       }
     }
@@ -200,7 +204,10 @@ async function startSession(integracaoId, tenantId) {
       }
     });
   } catch (err) {
-    console.error(`[Baileys][${id}] Erro ao iniciar sessão, tentando novamente em 10s:`, err.message);
+    console.error(
+      `[Baileys][${id}] Erro ao iniciar sessão, tentando novamente em 10s:`,
+      err.message,
+    );
     sessionData.status = "connecting";
     setTimeout(() => startSession(id, tenantId), 10000);
   }
@@ -226,8 +233,12 @@ async function stopSession(integracaoId) {
   const s = sessions.get(id);
 
   if (s?.sock) {
-    try { await s.sock.logout(); } catch (_) {}
-    try { s.sock.end(); } catch (_) {}
+    try {
+      await s.sock.logout();
+    } catch (_) {}
+    try {
+      s.sock.end();
+    } catch (_) {}
   }
 
   sessions.delete(id);

@@ -50,7 +50,7 @@ function indicadorVariant(state: RamalState): IndicadorVariant {
 
 function formatarNumeroChamada(
   numero: string | null,
-  dadosPorEndpoint: Record<string, { nome: string; ramal: string }>,
+  dadosPorEndpoint: Record<string, { nome: string | null; ramal: string }>,
 ): string | null {
   if (!numero) return null;
 
@@ -100,8 +100,10 @@ export function MonitoramentoRamais({ tenantId }: { tenantId?: number }) {
   });
 
   const dadosPorEndpoint = useMemo(() => {
-    const map: Record<string, { nome: string; ramal: string; feitas: number; recebidas: number }> =
-      {};
+    const map: Record<
+      string,
+      { nome: string | null; ramal: string; feitas: number; recebidas: number }
+    > = {};
 
     (ramaisData?.ramais ?? []).forEach((r) => {
       const info = {

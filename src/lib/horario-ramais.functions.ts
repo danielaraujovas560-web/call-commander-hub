@@ -14,7 +14,8 @@ export interface HorarioRamal {
 }
 export interface HorarioRamalMembro {
   regra: string;
-  ramal: string;
+  ramal: string | null;
+  endpoint_id: string | null;
   nome: string | null;
 }
 

@@ -28,7 +28,9 @@ function parseTransbordo(entradaRaw, destinoRaw) {
     return { provided: false, entrada: null, destino: null };
   }
 
-  const raw = String(entradaRaw || "").trim().toLowerCase();
+  const raw = String(entradaRaw || "")
+    .trim()
+    .toLowerCase();
   if (!raw) {
     return { provided: true, entrada: null, destino: null };
   }
@@ -239,12 +241,8 @@ router.put("/filas/:name", async (req, res) => {
       }
     }
 
-    const finalTransbordoEntrada = transbordo.provided
-      ? transbordo.entrada
-      : f.transbordo_entrada;
-    const finalTransbordoDestino = transbordo.provided
-      ? transbordo.destino
-      : f.transbordo_destino;
+    const finalTransbordoEntrada = transbordo.provided ? transbordo.entrada : f.transbordo_entrada;
+    const finalTransbordoDestino = transbordo.provided ? transbordo.destino : f.transbordo_destino;
 
     if (finalTransbordoEntrada === "fila" && finalTransbordoDestino === newName) {
       await conn.rollback();

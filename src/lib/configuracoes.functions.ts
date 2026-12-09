@@ -3,10 +3,13 @@ import { z } from "zod";
 import { requireAuth } from "@/lib/auth/require-auth";
 import { authenticatedAgentFetch } from "./agent.server";
 
+export type JsonValue =
+  string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
+
 export interface Configuracoes {
   id: number;
   chave: string;
-  valor: string | number | boolean | Record<string, unknown> | unknown[];
+  valor: JsonValue;
   tipo: "STRING" | "INT" | "BOOLEAN" | "JSON";
   descricao: string | null;
 }

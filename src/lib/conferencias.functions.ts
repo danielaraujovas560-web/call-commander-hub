@@ -19,7 +19,10 @@ export interface ConferenciaItem {
 const tenantSchema = z.object({ tenant_id: z.number().int().positive().optional() });
 export const conferenciaSchema = z.object({
   nome: z.string().trim().min(1, "Informe o nome").max(120),
-  ramal: z.string().trim().regex(/^\d{1,20}$/, "Ramal deve conter apenas números (até 20 dígitos)"),
+  ramal: z
+    .string()
+    .trim()
+    .regex(/^\d{1,20}$/, "Ramal deve conter apenas números (até 20 dígitos)"),
   max_participantes: z.coerce.number().int().min(2).max(1000),
   gravar: z.boolean(),
   mixing_interval: z.coerce.number().int().min(10).max(1000),
@@ -34,7 +37,9 @@ export const listConferencias = createServerFn({ method: "GET" })
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
     const res = await authenticatedAgentFetch<{ conferencias: ConferenciaItem[] }>(
-      context, "/conferencias", { tenantId },
+      context,
+      "/conferencias",
+      { tenantId },
     );
     return { conferencias: res.conferencias ?? [] };
   });
@@ -46,18 +51,27 @@ export const createConferencia = createServerFn({ method: "POST" })
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
     const { tenant_id: _tenant, ...body } = data;
     return authenticatedAgentFetch<{ ok: true; id: number }>(context, "/conferencias", {
-      method: "POST", tenantId, body,
+      method: "POST",
+      tenantId,
+      body,
     });
   });
 
 export const updateConferencia = createServerFn({ method: "POST" })
   .middleware([requireAuth])
-  .validator((d: unknown) => tenantSchema.extend(conferenciaSchema.shape).extend({ id: z.number().int().positive() }).parse(d))
+  .validator((d: unknown) =>
+    tenantSchema
+      .extend(conferenciaSchema.shape)
+      .extend({ id: z.number().int().positive() })
+      .parse(d),
+  )
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
     const { id, tenant_id: _tenant, ...body } = data;
     return authenticatedAgentFetch<{ ok: true }>(context, `/conferencias/${id}`, {
-      method: "PUT", tenantId, body,
+      method: "PUT",
+      tenantId,
+      body,
     });
   });
 
@@ -67,7 +81,8 @@ export const deleteConferencia = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
     await authenticatedAgentFetch(context, `/conferencias/${data.id}`, {
-      method: "DELETE", tenantId,
+      method: "DELETE",
+      tenantId,
     });
     return { ok: true };
   });

@@ -63,7 +63,15 @@ function RamalPage() {
     return null;
   }
 
-  return <Softphone creds={creds} refresh={refresh} logout={logout} />;
+  return (
+    <Softphone
+      creds={creds}
+      refresh={async () => {
+        await refresh();
+      }}
+      logout={logout}
+    />
+  );
 }
 
 const KEYS = ["1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#"];
@@ -79,7 +87,7 @@ type RamalInfo = {
     destino: string;
     date_time: string;
     tipo_chamada: "Entrada" | "Saida";
-    context: "Interno" | "Externo";
+    context: string;
     linkedid: string;
     duracao: number;
   }[];
@@ -157,8 +165,7 @@ function Softphone({
   const convidarRamalParaConferenciaFn = useServerFn(convidarRamalParaConferencia);
 
   const endpointId = creds.sip_username.replace(/-(web|mobile)$/i, "");
-  const { minhaConferencia, emConferencia } =
-    useRamalConfbridgeMonitor(creds.token, endpointId);
+  const { minhaConferencia, emConferencia } = useRamalConfbridgeMonitor(creds.token, endpointId);
 
   const queryClient = useQueryClient();
 
@@ -234,8 +241,8 @@ function Softphone({
 
   const ramaisAgendaFiltrados = useMemo(() => {
     const termo = buscaAgenda.trim().toLocaleLowerCase("pt-BR");
-    return ramaisAgenda.filter((item) =>
-      item.nome.toLocaleLowerCase("pt-BR").includes(termo) || item.ramal.includes(termo),
+    return ramaisAgenda.filter(
+      (item) => item.nome.toLocaleLowerCase("pt-BR").includes(termo) || item.ramal.includes(termo),
     );
   }, [ramaisAgenda, buscaAgenda]);
 
@@ -332,7 +339,13 @@ function Softphone({
 
   async function handleTransferenciaCega() {
     const destino = ramalTransferencia.trim();
-    if (!/^\d{1,20}$/.test(destino) || callState !== "active" || isOnHold || processandoTransferencia) return;
+    if (
+      !/^\d{1,20}$/.test(destino) ||
+      callState !== "active" ||
+      isOnHold ||
+      processandoTransferencia
+    )
+      return;
 
     setProcessandoTransferencia(true);
     setErroConferencia("");
@@ -352,7 +365,13 @@ function Softphone({
 
   async function handleIniciarTransferenciaAssistida() {
     const destino = ramalTransferencia.trim();
-    if (!/^\d{1,20}$/.test(destino) || callState !== "active" || isOnHold || processandoTransferencia) return;
+    if (
+      !/^\d{1,20}$/.test(destino) ||
+      callState !== "active" ||
+      isOnHold ||
+      processandoTransferencia
+    )
+      return;
 
     setProcessandoTransferencia(true);
     setErroConferencia("");
@@ -361,10 +380,14 @@ function Softphone({
       const enviado = await startAttendedTransfer(destino);
       if (!enviado) throw new Error("Não foi possível iniciar a consulta com o ramal.");
       setTransferenciaAssistidaAtiva(true);
-      setAvisoConferencia("Consulta iniciada para o ramal " + destino + ". Converse com ele antes de concluir.");
+      setAvisoConferencia(
+        "Consulta iniciada para o ramal " + destino + ". Converse com ele antes de concluir.",
+      );
       setRamalTransferencia("");
     } catch (error) {
-      setErroConferencia(error instanceof Error ? error.message : "Falha na transferência assistida.");
+      setErroConferencia(
+        error instanceof Error ? error.message : "Falha na transferência assistida.",
+      );
     } finally {
       setProcessandoTransferencia(false);
     }
@@ -380,7 +403,9 @@ function Softphone({
       setTransferenciaAssistidaAtiva(false);
       setPainelAcao(null);
     } catch (error) {
-      setErroConferencia(error instanceof Error ? error.message : "Falha ao concluir a transferência.");
+      setErroConferencia(
+        error instanceof Error ? error.message : "Falha ao concluir a transferência.",
+      );
     } finally {
       setProcessandoTransferencia(false);
     }
@@ -420,7 +445,9 @@ function Softphone({
       void atualizarConferenciasAtivas();
       console.info("[RAMAL] Conferência temporária solicitada:", resultado.sala);
     } catch (error) {
-      setErroConferencia(error instanceof Error ? error.message : "Não foi possível iniciar a conferência.");
+      setErroConferencia(
+        error instanceof Error ? error.message : "Não foi possível iniciar a conferência.",
+      );
     } finally {
       setIniciandoConferencia(false);
     }
@@ -442,7 +469,9 @@ function Softphone({
       setPainelAcao(null);
       void atualizarConferenciasAtivas();
     } catch (error) {
-      setErroConferencia(error instanceof Error ? error.message : "Não foi possível convidar o ramal.");
+      setErroConferencia(
+        error instanceof Error ? error.message : "Não foi possível convidar o ramal.",
+      );
     } finally {
       setConvidandoRamal(false);
     }
@@ -477,8 +506,20 @@ function Softphone({
         className="fixed bottom-4 right-4 z-40 grid max-w-sm gap-2"
         aria-label="Vídeo da chamada"
       >
-        <video ref={remoteVideoRef} autoPlay playsInline muted className="max-h-56 w-full rounded-lg bg-black object-contain" />
-        <video ref={localVideoRef} autoPlay playsInline muted className="max-h-32 w-32 justify-self-end rounded-lg bg-black object-cover" />
+        <video
+          ref={remoteVideoRef}
+          autoPlay
+          playsInline
+          muted
+          className="max-h-56 w-full rounded-lg bg-black object-contain"
+        />
+        <video
+          ref={localVideoRef}
+          autoPlay
+          playsInline
+          muted
+          className="max-h-32 w-32 justify-self-end rounded-lg bg-black object-cover"
+        />
       </div>
 
       {/* Header */}
@@ -817,7 +858,11 @@ function Softphone({
                         className="h-12"
                         onClick={toggleMute}
                       >
-                        {isMuted ? <MicOff className="mr-2 h-4 w-4" /> : <Mic className="mr-2 h-4 w-4" />}
+                        {isMuted ? (
+                          <MicOff className="mr-2 h-4 w-4" />
+                        ) : (
+                          <Mic className="mr-2 h-4 w-4" />
+                        )}
                         {isMuted ? "Ativar microfone" : "Silenciar"}
                       </Button>
 
@@ -828,7 +873,11 @@ function Softphone({
                           className="h-12"
                           onClick={toggleHold}
                         >
-                          {isOnHold ? <Play className="mr-2 h-4 w-4" /> : <Pause className="mr-2 h-4 w-4" />}
+                          {isOnHold ? (
+                            <Play className="mr-2 h-4 w-4" />
+                          ) : (
+                            <Pause className="mr-2 h-4 w-4" />
+                          )}
                           {isOnHold ? "Retomar" : "Colocar em espera"}
                         </Button>
                       )}
@@ -838,12 +887,22 @@ function Softphone({
                       type="button"
                       variant={isVideoEnabled ? "default" : "outline"}
                       className="h-12 w-full"
-                      onClick={() => void toggleVideo().catch((error) => {
-                        setErroConferencia(error instanceof Error ? error.message : "Não foi possível ativar o vídeo.");
-                      })}
+                      onClick={() =>
+                        void toggleVideo().catch((error) => {
+                          setErroConferencia(
+                            error instanceof Error
+                              ? error.message
+                              : "Não foi possível ativar o vídeo.",
+                          );
+                        })
+                      }
                       disabled={isOnHold}
                     >
-                      {isVideoEnabled ? <VideoOff className="mr-2 h-4 w-4" /> : <Video className="mr-2 h-4 w-4" />}
+                      {isVideoEnabled ? (
+                        <VideoOff className="mr-2 h-4 w-4" />
+                      ) : (
+                        <Video className="mr-2 h-4 w-4" />
+                      )}
                       {isVideoEnabled ? "Desligar câmera" : "Ativar câmera"}
                     </Button>
 
@@ -851,17 +910,29 @@ function Softphone({
                       <div className="space-y-3 rounded-lg border bg-muted/30 p-4 text-left">
                         <div className="flex items-center justify-between gap-2">
                           <p className="text-sm font-semibold">Você está em uma conferência</p>
-                          <span className="rounded-full bg-emerald-500/10 px-2 py-1 text-xs text-emerald-700">Conectado</span>
+                          <span className="rounded-full bg-emerald-500/10 px-2 py-1 text-xs text-emerald-700">
+                            Conectado
+                          </span>
                         </div>
                         <p className="text-xs text-muted-foreground">
-                          Sala {minhaConferencia.sala} · {minhaConferencia.participantes.length} participante(s)
+                          Sala {minhaConferencia.sala} · {minhaConferencia.participantes.length}{" "}
+                          participante(s)
                         </p>
                         <div className="max-h-36 space-y-1 overflow-y-auto">
                           {minhaConferencia.participantes.map((participante) => (
-                            <div key={participante.canal} className="flex items-center justify-between gap-2 text-sm">
-                              <span className="truncate">{participante.nome || participante.numero || participante.canal}</span>
+                            <div
+                              key={participante.canal}
+                              className="flex items-center justify-between gap-2 text-sm"
+                            >
+                              <span className="truncate">
+                                {participante.nome || participante.numero || participante.canal}
+                              </span>
                               <span className="shrink-0 text-xs text-muted-foreground">
-                                {participante.mutado ? "Mutado" : participante.falando ? "Falando" : "Conectado"}
+                                {participante.mutado
+                                  ? "Mutado"
+                                  : participante.falando
+                                    ? "Falando"
+                                    : "Conectado"}
                               </span>
                             </div>
                           ))}
@@ -869,7 +940,9 @@ function Softphone({
                         <div className="flex gap-2">
                           <Input
                             value={ramalConvidado}
-                            onChange={(event) => setRamalConvidado(event.target.value.replace(/\D/g, "").slice(0, 20))}
+                            onChange={(event) =>
+                              setRamalConvidado(event.target.value.replace(/\D/g, "").slice(0, 20))
+                            }
                             placeholder="Ramal para convidar"
                             inputMode="numeric"
                             aria-label="Ramal para convidar à conferência"
@@ -886,159 +959,85 @@ function Softphone({
                           </Button>
                         </div>
                         <p className="text-xs text-muted-foreground">
-                          Para sair, use Desligar. A sala permanece ativa para os demais participantes.
+                          Para sair, use Desligar. A sala permanece ativa para os demais
+                          participantes.
                         </p>
                       </div>
                     ) : (
-                    <>
-                    {/* Ações da chamada comum */}
-                    <div className="grid grid-cols-2 gap-3">
-                      <Button
-                        type="button"
-                        variant={painelAcao === "conferencia" ? "default" : "outline"}
-                        className="h-12"
-                        onClick={() => {
-                          setErroConferencia("");
-                          setAvisoConferencia("");
-                          setBuscaAgenda("");
-                          setPainelAcao((atual) => atual === "conferencia" ? null : "conferencia");
-                        }}
-                        disabled={isOnHold}
-                      >
-                        <Users className="mr-2 h-4 w-4" />
-                        Conferência
-                      </Button>
-                      <Button
-                        type="button"
-                        variant={painelAcao === "transferencia" ? "default" : "outline"}
-                        className="h-12"
-                        onClick={() => {
-                          setErroConferencia("");
-                          setAvisoConferencia("");
-                          setBuscaAgenda("");
-                          setPainelAcao((atual) => atual === "transferencia" ? null : "transferencia");
-                        }}
-                        disabled={isOnHold}
-                      >
-                        <ArrowLeftRight className="mr-2 h-4 w-4" />
-                        Transferir
-                      </Button>
-                    </div>
-
-                    {/* DTMF */}
-                    <div className="grid grid-cols-3 gap-2">
-                      {KEYS.map((key) => (
-                        <Button
-                          key={key}
-                          type="button"
-                          variant="outline"
-                          className="h-11"
-                          onClick={() => sendDTMF(key)}
-                        >
-                          {key}
-                        </Button>
-                      ))}
-                    </div>
-
-                    {painelAcao === "conferencia" && !emConferencia && (
-                      <div className="space-y-3 rounded-lg border p-4 text-left">
-                        <div>
-                          <p className="text-sm font-medium">
-                            {conferenciasAtivas.length > 0 ? "Adicionar participante" : "Iniciar conferência"}
-                          </p>
-                          <p className="text-xs text-muted-foreground">
-                            Informe somente o ramal. O PABX localiza automaticamente os dispositivos disponíveis.
-                          </p>
-                        </div>
-                        <div className="space-y-2">
-                          <div className="flex gap-2">
-                            <Input
-                              value={buscaAgenda}
-                              onChange={(e) => setBuscaAgenda(e.target.value)}
-                              placeholder="Buscar nome ou ramal"
-                              aria-label="Buscar ramal para conferência"
-                              className="min-w-0"
-                            />
-                            <Button
-                              type="button"
-                              variant="outline"
-                              size="icon"
-                              aria-label="Atualizar agenda"
-                              onClick={() => void atualizarAgenda()}
-                            >
-                              <RefreshCw className="h-4 w-4" />
-                            </Button>
-                          </div>
-                          <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border p-1">
-                            {carregandoAgenda ? (
-                              <p className="p-3 text-center text-xs text-muted-foreground">Carregando agenda…</p>
-                            ) : ramaisAgendaFiltrados.length ? (
-                              ramaisAgendaFiltrados.map((item) => (
-                                <button
-                                  key={item.ramal}
-                                  type="button"
-                                  onClick={() => selecionarRamalDaAgenda(item.ramal)}
-                                  className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm transition hover:bg-muted ${ramalConvidado === item.ramal ? "bg-primary/10 text-primary" : ""}`}
-                                >
-                                  <span className="min-w-0">
-                                    <span className="block truncate font-medium">{item.nome}</span>
-                                    <span className="block text-xs text-muted-foreground">Ramal {item.ramal}</span>
-                                  </span>
-                                  {ramalConvidado === item.ramal && <Check className="h-4 w-4 shrink-0" />}
-                                </button>
-                              ))
-                            ) : (
-                              <p className="p-3 text-center text-xs text-muted-foreground">
-                                {ramaisAgenda.length ? "Nenhum ramal encontrado." : "Nenhum ramal disponível na agenda."}
-                              </p>
-                            )}
-                          </div>
-                        </div>
-                        <div className="flex gap-2">
-                          <Input
-                            value={ramalConvidado}
-                            onChange={(e) => setRamalConvidado(e.target.value.replace(/\D/g, "").slice(0, 20))}
-                            placeholder="Número do ramal"
-                            inputMode="numeric"
-                            className="min-w-0"
-                            disabled={iniciandoConferencia || convidandoRamal}
-                          />
+                      <>
+                        {/* Ações da chamada comum */}
+                        <div className="grid grid-cols-2 gap-3">
                           <Button
                             type="button"
-                            size="sm"
+                            variant={painelAcao === "conferencia" ? "default" : "outline"}
+                            className="h-12"
                             onClick={() => {
-                              const sala = conferenciasAtivas[0];
-                              if (sala) void handleConvidarParaSala(sala.sala);
-                              else void handleIniciarConferenciaTemporaria();
+                              setErroConferencia("");
+                              setAvisoConferencia("");
+                              setBuscaAgenda("");
+                              setPainelAcao((atual) =>
+                                atual === "conferencia" ? null : "conferencia",
+                              );
                             }}
-                            disabled={!/^\d{3,20}$/.test(ramalConvidado) || iniciandoConferencia || convidandoRamal}
+                            disabled={isOnHold}
                           >
-                            {iniciandoConferencia || convidandoRamal ? "Chamando…" : conferenciasAtivas.length > 0 ? "Convidar" : "Iniciar"}
+                            <Users className="mr-2 h-4 w-4" />
+                            Conferência
+                          </Button>
+                          <Button
+                            type="button"
+                            variant={painelAcao === "transferencia" ? "default" : "outline"}
+                            className="h-12"
+                            onClick={() => {
+                              setErroConferencia("");
+                              setAvisoConferencia("");
+                              setBuscaAgenda("");
+                              setPainelAcao((atual) =>
+                                atual === "transferencia" ? null : "transferencia",
+                              );
+                            }}
+                            disabled={isOnHold}
+                          >
+                            <ArrowLeftRight className="mr-2 h-4 w-4" />
+                            Transferir
                           </Button>
                         </div>
-                        {isOnHold && (
-                          <p className="text-xs text-muted-foreground">Retome a chamada antes de iniciar a conferência.</p>
-                        )}
-                      </div>
-                    )}
 
-                    {painelAcao === "transferencia" && !emConferencia && (
-                      <div className="space-y-3 rounded-lg border p-4 text-left">
-                        <div>
-                          <p className="text-sm font-medium">Transferir chamada</p>
-                          <p className="text-xs text-muted-foreground">
-                            Digite o ramal de destino e escolha o tipo de transferência.
-                          </p>
+                        {/* DTMF */}
+                        <div className="grid grid-cols-3 gap-2">
+                          {KEYS.map((key) => (
+                            <Button
+                              key={key}
+                              type="button"
+                              variant="outline"
+                              className="h-11"
+                              onClick={() => sendDTMF(key)}
+                            >
+                              {key}
+                            </Button>
+                          ))}
                         </div>
-                        {!transferenciaAssistidaAtiva && (
-                          <>
+
+                        {painelAcao === "conferencia" && !emConferencia && (
+                          <div className="space-y-3 rounded-lg border p-4 text-left">
+                            <div>
+                              <p className="text-sm font-medium">
+                                {conferenciasAtivas.length > 0
+                                  ? "Adicionar participante"
+                                  : "Iniciar conferência"}
+                              </p>
+                              <p className="text-xs text-muted-foreground">
+                                Informe somente o ramal. O PABX localiza automaticamente os
+                                dispositivos disponíveis.
+                              </p>
+                            </div>
                             <div className="space-y-2">
                               <div className="flex gap-2">
                                 <Input
                                   value={buscaAgenda}
                                   onChange={(e) => setBuscaAgenda(e.target.value)}
                                   placeholder="Buscar nome ou ramal"
-                                  aria-label="Buscar ramal para transferência"
+                                  aria-label="Buscar ramal para conferência"
                                   className="min-w-0"
                                 />
                                 <Button
@@ -1053,88 +1052,220 @@ function Softphone({
                               </div>
                               <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border p-1">
                                 {carregandoAgenda ? (
-                                  <p className="p-3 text-center text-xs text-muted-foreground">Carregando agenda…</p>
+                                  <p className="p-3 text-center text-xs text-muted-foreground">
+                                    Carregando agenda…
+                                  </p>
                                 ) : ramaisAgendaFiltrados.length ? (
                                   ramaisAgendaFiltrados.map((item) => (
                                     <button
                                       key={item.ramal}
                                       type="button"
                                       onClick={() => selecionarRamalDaAgenda(item.ramal)}
-                                      className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm transition hover:bg-muted ${ramalTransferencia === item.ramal ? "bg-primary/10 text-primary" : ""}`}
+                                      className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm transition hover:bg-muted ${ramalConvidado === item.ramal ? "bg-primary/10 text-primary" : ""}`}
                                     >
                                       <span className="min-w-0">
-                                        <span className="block truncate font-medium">{item.nome}</span>
-                                        <span className="block text-xs text-muted-foreground">Ramal {item.ramal}</span>
+                                        <span className="block truncate font-medium">
+                                          {item.nome}
+                                        </span>
+                                        <span className="block text-xs text-muted-foreground">
+                                          Ramal {item.ramal}
+                                        </span>
                                       </span>
-                                      {ramalTransferencia === item.ramal && <Check className="h-4 w-4 shrink-0" />}
+                                      {ramalConvidado === item.ramal && (
+                                        <Check className="h-4 w-4 shrink-0" />
+                                      )}
                                     </button>
                                   ))
                                 ) : (
                                   <p className="p-3 text-center text-xs text-muted-foreground">
-                                    {ramaisAgenda.length ? "Nenhum ramal encontrado." : "Nenhum ramal disponível na agenda."}
+                                    {ramaisAgenda.length
+                                      ? "Nenhum ramal encontrado."
+                                      : "Nenhum ramal disponível na agenda."}
                                   </p>
                                 )}
                               </div>
                             </div>
-                            <Input
-                              value={ramalTransferencia}
-                              onChange={(e) => setRamalTransferencia(e.target.value.replace(/\D/g, "").slice(0, 20))}
-                              placeholder="Número ou ramal"
-                              inputMode="numeric"
-                              className="min-w-0"
-                              disabled={processandoTransferencia}
-                            />
-                            <div className="grid grid-cols-2 gap-2">
+                            <div className="flex gap-2">
+                              <Input
+                                value={ramalConvidado}
+                                onChange={(e) =>
+                                  setRamalConvidado(e.target.value.replace(/\D/g, "").slice(0, 20))
+                                }
+                                placeholder="Número do ramal"
+                                inputMode="numeric"
+                                className="min-w-0"
+                                disabled={iniciandoConferencia || convidandoRamal}
+                              />
                               <Button
                                 type="button"
-                                variant="outline"
-                                onClick={handleTransferenciaCega}
-                                disabled={!/^\d{3,20}$/.test(ramalTransferencia) || processandoTransferencia}
+                                size="sm"
+                                onClick={() => {
+                                  const sala = conferenciasAtivas[0];
+                                  if (sala) void handleConvidarParaSala(sala.sala);
+                                  else void handleIniciarConferenciaTemporaria();
+                                }}
+                                disabled={
+                                  !/^\d{3,20}$/.test(ramalConvidado) ||
+                                  iniciandoConferencia ||
+                                  convidandoRamal
+                                }
                               >
-                                {processandoTransferencia ? "Enviando…" : "Cega"}
-                              </Button>
-                              <Button
-                                type="button"
-                                onClick={handleIniciarTransferenciaAssistida}
-                                disabled={!/^\d{3,20}$/.test(ramalTransferencia) || processandoTransferencia}
-                              >
-                                {processandoTransferencia ? "Chamando…" : "Assistida"}
-                              </Button>
-                            </div>
-                          </>
-                        )}
-                        {transferenciaAssistidaAtiva && (
-                          <div className="space-y-2">
-                            <p className="text-sm text-muted-foreground">
-                              Consulta em andamento. Converse com o destino e depois conclua ou cancele.
-                            </p>
-                            <div className="grid grid-cols-2 gap-2">
-                              <Button
-                                type="button"
-                                onClick={handleConcluirTransferenciaAssistida}
-                                disabled={processandoTransferencia}
-                              >
-                                Concluir
-                              </Button>
-                              <Button
-                                type="button"
-                                variant="outline"
-                                onClick={handleCancelarTransferenciaAssistida}
-                                disabled={processandoTransferencia}
-                              >
-                                Cancelar consulta
+                                {iniciandoConferencia || convidandoRamal
+                                  ? "Chamando…"
+                                  : conferenciasAtivas.length > 0
+                                    ? "Convidar"
+                                    : "Iniciar"}
                               </Button>
                             </div>
+                            {isOnHold && (
+                              <p className="text-xs text-muted-foreground">
+                                Retome a chamada antes de iniciar a conferência.
+                              </p>
+                            )}
                           </div>
                         )}
-                      </div>
+
+                        {painelAcao === "transferencia" && !emConferencia && (
+                          <div className="space-y-3 rounded-lg border p-4 text-left">
+                            <div>
+                              <p className="text-sm font-medium">Transferir chamada</p>
+                              <p className="text-xs text-muted-foreground">
+                                Digite o ramal de destino e escolha o tipo de transferência.
+                              </p>
+                            </div>
+                            {!transferenciaAssistidaAtiva && (
+                              <>
+                                <div className="space-y-2">
+                                  <div className="flex gap-2">
+                                    <Input
+                                      value={buscaAgenda}
+                                      onChange={(e) => setBuscaAgenda(e.target.value)}
+                                      placeholder="Buscar nome ou ramal"
+                                      aria-label="Buscar ramal para transferência"
+                                      className="min-w-0"
+                                    />
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="icon"
+                                      aria-label="Atualizar agenda"
+                                      onClick={() => void atualizarAgenda()}
+                                    >
+                                      <RefreshCw className="h-4 w-4" />
+                                    </Button>
+                                  </div>
+                                  <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border p-1">
+                                    {carregandoAgenda ? (
+                                      <p className="p-3 text-center text-xs text-muted-foreground">
+                                        Carregando agenda…
+                                      </p>
+                                    ) : ramaisAgendaFiltrados.length ? (
+                                      ramaisAgendaFiltrados.map((item) => (
+                                        <button
+                                          key={item.ramal}
+                                          type="button"
+                                          onClick={() => selecionarRamalDaAgenda(item.ramal)}
+                                          className={`flex w-full items-center justify-between rounded-md px-3 py-2 text-left text-sm transition hover:bg-muted ${ramalTransferencia === item.ramal ? "bg-primary/10 text-primary" : ""}`}
+                                        >
+                                          <span className="min-w-0">
+                                            <span className="block truncate font-medium">
+                                              {item.nome}
+                                            </span>
+                                            <span className="block text-xs text-muted-foreground">
+                                              Ramal {item.ramal}
+                                            </span>
+                                          </span>
+                                          {ramalTransferencia === item.ramal && (
+                                            <Check className="h-4 w-4 shrink-0" />
+                                          )}
+                                        </button>
+                                      ))
+                                    ) : (
+                                      <p className="p-3 text-center text-xs text-muted-foreground">
+                                        {ramaisAgenda.length
+                                          ? "Nenhum ramal encontrado."
+                                          : "Nenhum ramal disponível na agenda."}
+                                      </p>
+                                    )}
+                                  </div>
+                                </div>
+                                <Input
+                                  value={ramalTransferencia}
+                                  onChange={(e) =>
+                                    setRamalTransferencia(
+                                      e.target.value.replace(/\D/g, "").slice(0, 20),
+                                    )
+                                  }
+                                  placeholder="Número ou ramal"
+                                  inputMode="numeric"
+                                  className="min-w-0"
+                                  disabled={processandoTransferencia}
+                                />
+                                <div className="grid grid-cols-2 gap-2">
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={handleTransferenciaCega}
+                                    disabled={
+                                      !/^\d{3,20}$/.test(ramalTransferencia) ||
+                                      processandoTransferencia
+                                    }
+                                  >
+                                    {processandoTransferencia ? "Enviando…" : "Cega"}
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    onClick={handleIniciarTransferenciaAssistida}
+                                    disabled={
+                                      !/^\d{3,20}$/.test(ramalTransferencia) ||
+                                      processandoTransferencia
+                                    }
+                                  >
+                                    {processandoTransferencia ? "Chamando…" : "Assistida"}
+                                  </Button>
+                                </div>
+                              </>
+                            )}
+                            {transferenciaAssistidaAtiva && (
+                              <div className="space-y-2">
+                                <p className="text-sm text-muted-foreground">
+                                  Consulta em andamento. Converse com o destino e depois conclua ou
+                                  cancele.
+                                </p>
+                                <div className="grid grid-cols-2 gap-2">
+                                  <Button
+                                    type="button"
+                                    onClick={handleConcluirTransferenciaAssistida}
+                                    disabled={processandoTransferencia}
+                                  >
+                                    Concluir
+                                  </Button>
+                                  <Button
+                                    type="button"
+                                    variant="outline"
+                                    onClick={handleCancelarTransferenciaAssistida}
+                                    disabled={processandoTransferencia}
+                                  >
+                                    Cancelar consulta
+                                  </Button>
+                                </div>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </>
                     )}
 
-                    </>
+                    {erroConferencia && (
+                      <p role="alert" className="text-xs text-destructive text-left">
+                        {erroConferencia}
+                      </p>
                     )}
-
-                    {erroConferencia && <p role="alert" className="text-xs text-destructive text-left">{erroConferencia}</p>}
-                    {avisoConferencia && <p role="status" className="text-xs text-emerald-600 text-left">{avisoConferencia}</p>}
+                    {avisoConferencia && (
+                      <p role="status" className="text-xs text-emerald-600 text-left">
+                        {avisoConferencia}
+                      </p>
+                    )}
 
                     {/* Desligar */}
                     <Button
@@ -1196,7 +1327,6 @@ function Softphone({
                             : ""}
                         </p>
                       </div>
-
                     </div>
                   ))}
                 </CardContent>
@@ -1216,10 +1346,15 @@ function Softphone({
                 </CardHeader>
                 <CardContent className="space-y-2">
                   {carregandoConferencias ? (
-                    <p className="py-3 text-center text-sm text-muted-foreground">Carregando salas…</p>
+                    <p className="py-3 text-center text-sm text-muted-foreground">
+                      Carregando salas…
+                    </p>
                   ) : conferencias.length ? (
                     conferencias.map((sala) => (
-                      <div key={sala.id} className="flex items-center justify-between gap-3 rounded-lg border p-3">
+                      <div
+                        key={sala.id}
+                        className="flex items-center justify-between gap-3 rounded-lg border p-3"
+                      >
                         <div className="min-w-0">
                           <p className="truncate text-sm font-medium">{sala.nome}</p>
                           <p className="text-xs text-muted-foreground">Ramal {sala.ramal}</p>
@@ -1270,7 +1405,7 @@ function HistoryItem({
   number: string;
   time: string;
   duration: string;
-  context: "Interno" | "Externo";
+  context: string;
   onClick: () => void;
 }) {
   const incoming = type === "incoming";

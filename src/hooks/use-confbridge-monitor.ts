@@ -50,9 +50,9 @@ export function useConfbridgeMonitor(tenantId?: number) {
     }
 
     async function conectar() {
-      if (cancelado) return;
+      if (cancelado || !tenantId) return;
       try {
-        const { ticket } = await obterTicket({ data: { tenant_id: tenantId } });
+        const { ticket } = await obterTicket({ data: { tenant_id: String(tenantId) } });
         if (cancelado) return;
         const protocolo = window.location.protocol === "https:" ? "wss:" : "ws:";
         const url = `${protocolo}//${window.location.host}/ws/conferencias?ticket=${encodeURIComponent(ticket)}`;
@@ -75,9 +75,9 @@ export function useConfbridgeMonitor(tenantId?: number) {
               setSalas(atualizado);
               setSincronizado(true);
             } else if (m.tipo === "CONFERENCIA_ATUALIZADA" && m.conferencia) {
-              setSalas(atual => ({ ...atual, [m.conferencia.sala]: m.conferencia }));
+              setSalas((atual) => ({ ...atual, [m.conferencia.sala]: m.conferencia }));
             } else if (m.tipo === "CONFERENCIA_REMOVIDA") {
-              setSalas(atual => {
+              setSalas((atual) => {
                 const novo = { ...atual };
                 delete novo[m.sala];
                 return novo;
@@ -113,7 +113,13 @@ export function useConfbridgeMonitor(tenantId?: number) {
     };
   }, [tenantId, obterTicket]);
 
-  const conferencias = useMemo(() => Object.values(salas).sort((a, b) => a.sala.localeCompare(b.sala)), [salas]);
-  const totalParticipantes = conferencias.reduce((total, sala) => total + sala.participantes.length, 0);
+  const conferencias = useMemo(
+    () => Object.values(salas).sort((a, b) => a.sala.localeCompare(b.sala)),
+    [salas],
+  );
+  const totalParticipantes = conferencias.reduce(
+    (total, sala) => total + sala.participantes.length,
+    0,
+  );
   return { conferencias, conectado, sincronizado, erro, totalParticipantes };
 }

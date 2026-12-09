@@ -79,8 +79,6 @@ function Page() {
   });
   const rows = useMemo(() => {
     if (Array.isArray(data?.rows)) return data.rows;
-    if (Array.isArray(data?.data)) return data.data;
-    if (Array.isArray(data)) return data;
     return [];
   }, [data]);
   return (
@@ -123,7 +121,6 @@ function Page() {
               {
                 key: "contexto",
                 label: "Contexto",
-                type: "select",
                 options: [
                   { label: "Ativa", value: "ATIVA" },
                   { label: "Receptiva", value: "RECEPTIVA" },
@@ -221,7 +218,6 @@ function Page() {
               {
                 key: "contexto",
                 label: "Contexto",
-                type: "select",
                 options: [
                   { label: "Ativa", value: "ATIVA" },
                   { label: "Receptiva", value: "RECEPTIVA" },

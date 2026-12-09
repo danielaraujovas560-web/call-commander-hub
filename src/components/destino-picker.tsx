@@ -266,7 +266,9 @@ export function renderDestinoLabel(destinosData: any, tipo?: string, destino?: s
 
     case "EXTERNO": {
       const [numero, troncoPjsip] = destino.split("/");
-      const tronco = destinosData?.troncos?.find((tr: any) => String(tr.value) === String(troncoPjsip));
+      const tronco = destinosData?.troncos?.find(
+        (tr: any) => String(tr.value) === String(troncoPjsip),
+      );
       const troncoNome = tronco?.label || troncoPjsip;
 
       return `Número Externo: ${numero} / ${troncoNome}`;

@@ -112,7 +112,7 @@ export function DailyCallSummary() {
               }`}
             >
               {variacao > 0 ? "+" : ""}
-              {variacao.toFixed(1)}% comprado ao dia anterior
+              {variacao.toFixed(1)}% comparado ao dia anterior
             </p>
           </div>
 

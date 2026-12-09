@@ -28,12 +28,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  Dialog,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   ManagementDialogContent as DialogContent,
   ManagementDialogHeader as DialogHeader,
@@ -128,13 +123,13 @@ function TroncosPage() {
           <Button variant="outline" size="icon" onClick={() => refetch()} disabled={isFetching}>
             <RefreshCw className={isFetching ? "h-4 w-4 animate-spin" : "h-4 w-4"} />
           </Button>
-          {isAdmin && <TroncoFormDialog tenantId={tenantId} />}
+          {isAdmin && tenantId && <TroncoFormDialog tenantId={tenantId} />}
         </div>
       </div>
 
-      {error && (
+      {!!error && (
         <div className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">
-          {(error as Error).message}
+          {error instanceof Error ? error.message : String(error)}
         </div>
       )}
 
@@ -218,7 +213,7 @@ function TroncosPage() {
         </Table>
       </div>
 
-      {editing && isAdmin && (
+      {editing && isAdmin && tenantId && (
         <TroncoFormDialog
           tenantId={tenantId}
           tronco={editing}

@@ -4,7 +4,17 @@ import { useQuery } from "@tanstack/react-query";
 import { listClientes } from "@/lib/clientes.functions";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useIsAdmin } from "@/hooks/use-role";
-import { Mail, Phone, User, Clock, Star, GitBranch, PhoneCall, MessageCircle, Brain } from "lucide-react";
+import {
+  Mail,
+  Phone,
+  User,
+  Clock,
+  Star,
+  GitBranch,
+  PhoneCall,
+  MessageCircle,
+  Brain,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { DailyCallSummary } from "@/components/dashboard/DailyCallSummary";
 import { enterprise, formatPhone } from "@/config";

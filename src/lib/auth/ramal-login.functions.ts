@@ -12,6 +12,8 @@ export const ramalLogin = createServerFn({ method: "POST" })
     const { agentFetch } = await import("../agent.server");
     return await agentFetch<{
       ok: true;
+      token: string;
+      refreshToken: string;
       ramal: string;
       nome: string | null;
       sip_username: string;

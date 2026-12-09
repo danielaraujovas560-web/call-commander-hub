@@ -40,11 +40,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  Dialog,
-  DialogDescription,
-  DialogTitle,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import {
   ManagementDialogContent as DialogContent,
   ManagementDialogHeader as DialogHeader,
@@ -191,13 +187,7 @@ function formFromItem(item: IntegracoesItem): FormState {
   };
 }
 
-function BaileysQrCard({
-  integracaoId,
-  tenantId,
-}: {
-  integracaoId: number;
-  tenantId: number;
-}) {
+function BaileysQrCard({ integracaoId, tenantId }: { integracaoId: number; tenantId: number }) {
   const qc = useQueryClient();
   const conectarFn = useServerFn(conectarBaileysFn);
   const statusFn = useServerFn(statusBaileysFn);
@@ -1290,7 +1280,7 @@ function ClienteIntegracoes() {
         </CardContent>
       </Card>
 
-      {tenantId > 0 && (
+      {tenantId !== undefined && tenantId > 0 && (
         <>
           <ItemDialog
             open={formOpen}

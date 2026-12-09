@@ -38,7 +38,7 @@ router.get("/conferencias-agenda", async (req, res) => {
       conferencia: rows.map((r) => ({
         id: Number(r.id),
         nome: String(r.nome),
-        ramal: String(r.ramal)
+        ramal: String(r.ramal),
       })),
     });
   } catch (error) {
@@ -60,11 +60,21 @@ function validarConferencia(body) {
   const flags = ["gravar", "permitir_video", "ativo"];
   if (!nome || nome.length > 120) return { erro: "Nome inválido" };
   if (!/^\d{1,20}$/.test(ramal)) return { erro: "Ramal inválido" };
-  if (!Number.isInteger(max) || max < 2 || max > 1000) return { erro: "Máximo de participantes inválido" };
-  if (!Number.isInteger(mixing) || mixing < 10 || mixing > 1000) return { erro: "Mixing interval inválido" };
-  if (flags.some((k) => typeof body?.[k] !== "boolean")) return { erro: "Opções booleanas inválidas" };
-  return { nome, ramal, max, mixing,
-    gravar: Number(body.gravar), permitir_video: Number(body.permitir_video), ativo: Number(body.ativo) };
+  if (!Number.isInteger(max) || max < 2 || max > 1000)
+    return { erro: "Máximo de participantes inválido" };
+  if (!Number.isInteger(mixing) || mixing < 10 || mixing > 1000)
+    return { erro: "Mixing interval inválido" };
+  if (flags.some((k) => typeof body?.[k] !== "boolean"))
+    return { erro: "Opções booleanas inválidas" };
+  return {
+    nome,
+    ramal,
+    max,
+    mixing,
+    gravar: Number(body.gravar),
+    permitir_video: Number(body.permitir_video),
+    ativo: Number(body.ativo),
+  };
 }
 function tenantConferencia(req, res) {
   const tenant = Number(req.tenantId);
@@ -95,9 +105,13 @@ router.get("/conferencias", async (req, res) => {
     const [rows] = await pool.query(
       `SELECT id, nome, ramal, tipo, max_participantes, gravar,
               mixing_interval, permitir_video, ativo
-         FROM conferencias WHERE tenant_id = ? AND tipo = 'INTERNA' ORDER BY id ASC`, [tenant]);
+         FROM conferencias WHERE tenant_id = ? AND tipo = 'INTERNA' ORDER BY id ASC`,
+      [tenant],
+    );
     return res.json({ conferencias: rows });
-  } catch (e) { return erroConferencia(res, e); }
+  } catch (e) {
+    return erroConferencia(res, e);
+  }
 });
 
 router.post("/conferencias", async (req, res) => {
@@ -110,9 +124,12 @@ router.post("/conferencias", async (req, res) => {
       `INSERT INTO conferencias
        (tenant_id, nome, ramal, tipo, max_participantes, gravar, mixing_interval, permitir_video, ativo)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      [tenant, d.nome, d.ramal, TIPO_FIXO, d.max, d.gravar, d.mixing, d.permitir_video, d.ativo]);
+      [tenant, d.nome, d.ramal, TIPO_FIXO, d.max, d.gravar, d.mixing, d.permitir_video, d.ativo],
+    );
     return res.status(201).json({ ok: true, id: result.insertId });
-  } catch (e) { return erroConferencia(res, e); }
+  } catch (e) {
+    return erroConferencia(res, e);
+  }
 });
 
 router.put("/conferencias/:id", async (req, res) => {
@@ -127,10 +144,25 @@ router.put("/conferencias/:id", async (req, res) => {
       `UPDATE conferencias SET nome = ?, ramal = ?, max_participantes = ?,
        gravar = ?, mixing_interval = ?, permitir_video = ?, ativo = ?
        WHERE id = ? AND tenant_id = ? AND tipo = ?`,
-      [d.nome, d.ramal, d.max, d.gravar, d.mixing, d.permitir_video, d.ativo, id, tenant, TIPO_FIXO]);
-    if (!result.affectedRows) return res.status(404).json({ error: "Conferência fixa não encontrada" });
+      [
+        d.nome,
+        d.ramal,
+        d.max,
+        d.gravar,
+        d.mixing,
+        d.permitir_video,
+        d.ativo,
+        id,
+        tenant,
+        TIPO_FIXO,
+      ],
+    );
+    if (!result.affectedRows)
+      return res.status(404).json({ error: "Conferência fixa não encontrada" });
     return res.json({ ok: true });
-  } catch (e) { return erroConferencia(res, e); }
+  } catch (e) {
+    return erroConferencia(res, e);
+  }
 });
 
 router.delete("/conferencias/:id", async (req, res) => {
@@ -141,10 +173,14 @@ router.delete("/conferencias/:id", async (req, res) => {
   try {
     const [result] = await pool.query(
       "DELETE FROM conferencias WHERE id = ? AND tenant_id = ? AND tipo = ?",
-      [id, tenant, TIPO_FIXO]);
-    if (!result.affectedRows) return res.status(404).json({ error: "Conferência fixa não encontrada" });
+      [id, tenant, TIPO_FIXO],
+    );
+    if (!result.affectedRows)
+      return res.status(404).json({ error: "Conferência fixa não encontrada" });
     return res.json({ ok: true });
-  } catch (e) { return erroConferencia(res, e); }
+  } catch (e) {
+    return erroConferencia(res, e);
+  }
 });
 
 module.exports = router;

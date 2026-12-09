@@ -45,12 +45,7 @@ import {
 
 import { Badge } from "@/components/ui/badge";
 
-import {
-  Dialog,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   ManagementDialogContent as DialogContent,
   ManagementDialogHeader as DialogHeader,
@@ -175,6 +170,8 @@ function UrasPage() {
 
   const count = uras.length;
   const atLimit = max > 0 && count >= max;
+
+  if (!tenantId) return null;
 
   return (
     <div className="space-y-4 p-2 md:p-3">
@@ -775,7 +772,7 @@ function UraFormDialog({
 type OpcaoForm = {
   chave: string;
   descricao: string;
-  destinoState: DestinoState;
+  destinoState: DestinoValue;
 };
 
 const emptyOpcao: OpcaoForm = {

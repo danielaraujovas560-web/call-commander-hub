@@ -384,38 +384,36 @@ function checkReachable(endpoint) {
   }
 }
 
-
 function onConferenceEvent(callback) {
-    const eventos = new Set([
-        "OriginateResponse",
-        "ConfbridgeStart",
-        "ConfbridgeEnd",
-        "ConfbridgeJoin",
-        "ConfbridgeLeave",
-        "ConfbridgeMute",
-        "ConfbridgeUnmute",
-        "ConfbridgeTalking"
-    ]);
+  const eventos = new Set([
+    "OriginateResponse",
+    "ConfbridgeStart",
+    "ConfbridgeEnd",
+    "ConfbridgeJoin",
+    "ConfbridgeLeave",
+    "ConfbridgeMute",
+    "ConfbridgeUnmute",
+    "ConfbridgeTalking",
+  ]);
 
-    const listener = (event) => {
-        const nome = event.event || event.Event;
+  const listener = (event) => {
+    const nome = event.event || event.Event;
 
-        if (!eventos.has(nome)) return;
+    if (!eventos.has(nome)) return;
 
-        try {
-            callback(event);
-        } catch (erro) {
-            console.error("[AMI CONFERENCIA] Erro:", erro);
-        }
-    };
+    try {
+      callback(event);
+    } catch (erro) {
+      console.error("[AMI CONFERENCIA] Erro:", erro);
+    }
+  };
 
-    ami.on("managerevent", listener);
+  ami.on("managerevent", listener);
 
-    return () => {
-        ami.removeListener("managerevent", listener);
-    };
+  return () => {
+    ami.removeListener("managerevent", listener);
+  };
 }
-
 
 function onCallEvent(callback) {
   const eventos = new Set(["DialBegin", "DialEnd", "Hangup"]);

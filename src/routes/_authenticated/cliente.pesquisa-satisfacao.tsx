@@ -26,12 +26,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  Dialog,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   ManagementDialogContent as DialogContent,
   ManagementDialogHeader as DialogHeader,
@@ -123,6 +118,8 @@ function Page() {
     },
     onError: (e: Error) => toast.error(e.message),
   });
+
+  if (!tenantId) return null;
 
   return (
     <div className="space-y-4 p-2 md:p-3">
@@ -262,7 +259,7 @@ function PesquisaFormDialog({
     enabled: open, // Só roda a query se o dialog estiver aberto
   });
 
-  const listaAudios = audiosData?.audios ?? audiosData ?? [];
+  const listaAudios = audiosData?.audios ?? [];
 
   useEffect(() => {
     if (open) {
@@ -447,19 +444,12 @@ function PesquisaFormDialog({
                         />
                       </SelectTrigger>
                       <SelectContent>
-                        <SelectContent>
-                          {listaAudios.map((audio) => (
-                            <SelectItem key={audio.audio_identifier} value={audio.audio_identifier}>
-                              {audio.display_name}
-                            </SelectItem>
-                          ))}
+                        {listaAudios.map((audio) => (
+                          <SelectItem key={audio.audio_identifier} value={audio.audio_identifier}>
+                            {audio.display_name}
+                          </SelectItem>
+                        ))}
 
-                          {!isLoadingAudios && listaAudios.length === 0 && (
-                            <div className="p-2 text-xs text-muted-foreground text-center">
-                              Nenhum áudio encontrado
-                            </div>
-                          )}
-                        </SelectContent>
                         {!isLoadingAudios && listaAudios.length === 0 && (
                           <div className="p-2 text-xs text-muted-foreground text-center">
                             Nenhum áudio encontrado

@@ -18,8 +18,11 @@ async function writeAuditLog(
 
 export interface Ramal {
   ramal: string;
-  nome: string | null;
+  nome?: string | null;
+  ramal_nome?: string | null;
   tronco: string | null;
+  tronco_nome?: string | null;
+  gravacao: boolean;
   ddd: string | null;
   callerid: string | null;
   senha: string | null;
@@ -213,7 +216,11 @@ export const deleteRamaisLote = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
 
-    const deleted = await authenticatedAgentFetch(context, "/ramais/lote", {
+    const deleted = await authenticatedAgentFetch<{
+      ok: true;
+      quantidade: number;
+      endpoint_ids: string[];
+    }>(context, "/ramais/lote", {
       method: "DELETE",
       tenantId,
       body: {
@@ -242,7 +249,21 @@ export const getRamalInfo = createServerFn({ method: "GET" })
   )
   .handler(async ({ data, context }) => {
     const { agentFetch } = await import("./agent.server");
-    return await agentFetch("/ws/ramais-info", {
+    return await agentFetch<{
+      cliente: {
+        cnpj: string | null;
+        razao_social: string | null;
+      } | null;
+      ultimasChamadas: {
+        origem: string;
+        destino: string;
+        date_time: string;
+        tipo_chamada: string;
+        context: string;
+        linkedid: string;
+        duracao: number;
+      }[];
+    }>("/ws/ramais-info", {
       bearerToken: data.ramalToken,
     });
   });

@@ -7,12 +7,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import {
-  Dialog,
-  DialogDescription,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+import { Dialog, DialogDescription, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import {
   ManagementDialogContent as DialogContent,
   ManagementDialogHeader as DialogHeader,
@@ -284,7 +279,12 @@ function WhitelistPage() {
                           variant="ghost"
                           size="icon"
                           title="Remover da whitelist"
-                          onClick={() => handleDelete(item.id, item.ip, item.tipo)}
+                          disabled={item.tipo !== "WHITELIST"}
+                          onClick={() => {
+                            if (item.tipo === "WHITELIST") {
+                              handleDelete(item.id, item.ip, item.tipo);
+                            }
+                          }}
                         >
                           <Trash2 className="h-4 w-4" />
                         </Button>

@@ -7,15 +7,12 @@ export type RamalAgendaItem = {
 };
 
 export const getRamalAgenda = createServerFn({ method: "GET" })
-  .validator((data: unknown) =>
-    z.object({ ramalToken: z.string().min(1) }).parse(data),
-  )
+  .validator((data: unknown) => z.object({ ramalToken: z.string().min(1) }).parse(data))
   .handler(async ({ data }) => {
     const { agentFetch } = await import("./agent.server");
-    const response = await agentFetch<{ ramais: RamalAgendaItem[] }>(
-      "/ramais-agenda",
-      { bearerToken: data.ramalToken },
-    );
+    const response = await agentFetch<{ ramais: RamalAgendaItem[] }>("/ramais-agenda", {
+      bearerToken: data.ramalToken,
+    });
     return response.ramais ?? [];
   });
 
@@ -26,9 +23,7 @@ export type ConferenciaAgendaItem = {
 };
 
 export const getRamalConferenciasAgenda = createServerFn({ method: "GET" })
-  .validator((data: unknown) =>
-    z.object({ ramalToken: z.string().min(1) }).parse(data),
-  )
+  .validator((data: unknown) => z.object({ ramalToken: z.string().min(1) }).parse(data))
   .handler(async ({ data }) => {
     const { agentFetch } = await import("./agent.server");
     const response = await agentFetch<{ conferencia: ConferenciaAgendaItem[] }>(
@@ -46,9 +41,7 @@ export type ConferenciaSoftphone = {
 };
 
 export const getRamalConferenciasAtivas = createServerFn({ method: "GET" })
-  .validator((data: unknown) =>
-    z.object({ ramalToken: z.string().min(1) }).parse(data),
-  )
+  .validator((data: unknown) => z.object({ ramalToken: z.string().min(1) }).parse(data))
   .handler(async ({ data }) => {
     const { agentFetch } = await import("./agent.server");
     const response = await agentFetch<{ conferencias: ConferenciaSoftphone[] }>(
@@ -60,7 +53,10 @@ export const getRamalConferenciasAtivas = createServerFn({ method: "GET" })
 
 const RamalConferenciaInput = z.object({
   ramalToken: z.string().min(1),
-  ramal: z.string().trim().regex(/^\d{1,20}$/),
+  ramal: z
+    .string()
+    .trim()
+    .regex(/^\d{1,20}$/),
 });
 
 export const iniciarConferenciaTemporariaRamal = createServerFn({ method: "POST" })
@@ -81,11 +77,16 @@ export const iniciarConferenciaTemporariaRamal = createServerFn({ method: "POST"
 
 export const convidarRamalParaConferencia = createServerFn({ method: "POST" })
   .validator((data: unknown) =>
-    z.object({
-      ramalToken: z.string().min(1),
-      sala: z.string().min(1).max(80),
-      ramal: z.string().trim().regex(/^\d{1,20}$/),
-    }).parse(data),
+    z
+      .object({
+        ramalToken: z.string().min(1),
+        sala: z.string().min(1).max(80),
+        ramal: z
+          .string()
+          .trim()
+          .regex(/^\d{1,20}$/),
+      })
+      .parse(data),
   )
   .handler(async ({ data }) => {
     const { agentFetch } = await import("./agent.server");

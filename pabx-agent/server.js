@@ -13,7 +13,8 @@ const { restoreQueueMembers } = require("./utils/queue-restore");
 const { createMobilePushRouter } = require("./routes/mobilePush");
 const { iniciarMobileCallMonitor } = require("./services/mobileCallMonitor");
 const { startLogControl } = require("./utils/log-control");
-const { restoreConnectedSessions } = require('./providers/baileys');
+const { restoreConnectedSessions } = require("./providers/baileys");
+const { startHepCollector, vincularCallIdLinkedId } = require("./services/hep-collector");
 
 // Rotas
 const interno = require("./routes/interno");
@@ -30,7 +31,7 @@ const clientes = require("./routes/clientes");
 const integracoes = require("./routes/integracoes");
 const ramaisWeb = require("./routes/ramal-web");
 const ramais = require("./routes/ramal");
-const conferencias = require("./routes/conferencia")
+const conferencias = require("./routes/conferencia");
 const troncos = require("./routes/tronco");
 const filas = require("./routes/fila");
 const filasAgentes = require("./routes/fila-agente");
@@ -49,8 +50,17 @@ const pesquisaSatisfacao = require("./routes/pesquisa-satisfacao");
 const gravacoes = require("./routes/gravacao");
 const audios = require("./routes/audios");
 const firewall = require("./routes/firewall");
+const siptrace = require("./routes/siptrace");
 
-const { amiCommand, queueAdd, queueRefresh, onAmiConnect, getQueueStatus, inicializarFirewallAmi } = require("./ami");
+const {
+  onAmiEvent,
+  amiCommand,
+  queueAdd,
+  queueRefresh,
+  onAmiConnect,
+  getQueueStatus,
+  inicializarFirewallAmi,
+} = require("./ami");
 const { iniciarMonitor, reconciliarEstadoRamais } = require("./ramal-monitor");
 const { connectARI, setAriClientHandler } = require("./ari");
 const { iniciar: iniciarConfbridgeMonitor } = require("./services/confbridgeMonitor");
@@ -117,6 +127,14 @@ async function getActiveQueueMembers() {
 }
 
 iniciarMobileCallMonitor();
+startHepCollector(Number(process.env.HEP_PORT || 9060));
+onAmiEvent((evt) => {
+  if (evt?.event === "UserEvent" && evt?.userevent === "SipLink" && evt?.callid && evt?.linkedid) {
+    console.log(`[HEP Link] CallID=${evt.callid} -> LinkedID=${evt.linkedid}`);
+    vincularCallIdLinkedId(evt.callid, evt.linkedid);
+  }
+});
+console.log("[HEP] Listener AMI UserEvent(SipLink) registrado via onAmiEvent.");
 
 let restauracaoFilasEmAndamento = null;
 
@@ -171,6 +189,7 @@ app.use(requireJwt);
 app.use(adminUsersRoutes);
 app.use(adminTenantRoutes);
 app.use(firewall);
+app.use(siptrace);
 app.use(clientes);
 app.use(configGeral);
 
@@ -214,7 +233,7 @@ const server = app.listen(Number(PORT), () => {
 
 iniciarConfbridgeMonitor({
   server: server,
-  jwtSecret: JWT_SECRET
+  jwtSecret: JWT_SECRET,
 });
 
 // Infraestrutura independente: firewall e ARI não dependem do ciclo de reconexão do AMI.

@@ -4,9 +4,7 @@ const net = require("node:net");
 const fs = require("node:fs");
 const logger = require("./logger");
 
-const SOCKET =
-  process.env.PABXCTL_SOCKET ||
-  "/run/pabx-agent-dev/control.sock";
+const SOCKET = process.env.PABXCTL_SOCKET || "/run/pabx-agent-dev/control.sock";
 
 function startLogControl() {
   const server = net.createServer((client) => {
@@ -22,10 +20,12 @@ function startLogControl() {
 
       if (buffer.length > 2048) {
         handled = true;
-        client.end(JSON.stringify({
-          ok: false,
-          error: "Comando muito grande",
-        }) + "\n");
+        client.end(
+          JSON.stringify({
+            ok: false,
+            error: "Comando muito grande",
+          }) + "\n",
+        );
         return;
       }
 
@@ -41,24 +41,24 @@ function startLogControl() {
         if (cmd.action === "log.status") {
           result = logger.status();
         } else if (cmd.action === "log.set") {
-          result = logger.setLevel(
-            cmd.level,
-            cmd.seconds ?? 0
-          );
+          result = logger.setLevel(cmd.level, cmd.seconds ?? 0);
         } else {
           throw new Error("Comando desconhecido");
         }
 
-        client.end(JSON.stringify({
-          ok: true,
-          ...result,
-        }) + "\n");
-
+        client.end(
+          JSON.stringify({
+            ok: true,
+            ...result,
+          }) + "\n",
+        );
       } catch (error) {
-        client.end(JSON.stringify({
-          ok: false,
-          error: error.message,
-        }) + "\n");
+        client.end(
+          JSON.stringify({
+            ok: false,
+            error: error.message,
+          }) + "\n",
+        );
       }
     });
 
