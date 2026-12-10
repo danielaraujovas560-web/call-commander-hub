@@ -1,3 +1,4 @@
+import { AccessDenied, AccessDeniedError, AccessDeniedBoundary } from "@/components/access-denied";
 import { FieldHelp } from "@/components/field-help";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -45,6 +46,10 @@ import { Trash2, Plus, Pencil, UserPlus, ShieldCheck, Users } from "lucide-react
 
 export const Route = createFileRoute("/_authenticated/admin/usuarios")({
   head: () => ({ meta: [{ title: "Administração — Usuários" }] }),
+  errorComponent: AccessDeniedBoundary,
+  beforeLoad: ({ context }) => {
+    if (context.user?.role !== "admin") throw new AccessDeniedError();
+  },
   component: Page,
 });
 
@@ -59,7 +64,7 @@ type AdminUser = {
 function Page() {
   const { isAdmin, isLoading } = useIsAdmin();
   if (isLoading) return <p>Carregando…</p>;
-  if (!isAdmin) return <p className="text-destructive">Acesso restrito a administradores.</p>;
+  if (!isAdmin) return <AccessDenied />;
   return <UsersAdmin />;
 }
 

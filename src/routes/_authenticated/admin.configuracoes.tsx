@@ -1,4 +1,5 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { AccessDeniedError, AccessDeniedBoundary } from "@/components/access-denied";
+import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -26,9 +27,10 @@ export const Route = createFileRoute("/_authenticated/admin/configuracoes")({
     meta: [{ title: "Configurações — Painel PABX" }],
   }),
 
+  errorComponent: AccessDeniedBoundary,
   beforeLoad: ({ context }) => {
     if (context.user?.role !== "admin") {
-      throw redirect({ to: "/dashboard" });
+      throw new AccessDeniedError();
     }
   },
 

@@ -1,5 +1,6 @@
+import { AccessDeniedError, AccessDeniedBoundary } from "@/components/access-denied";
 import { useEffect, useState } from "react";
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -14,9 +15,10 @@ import { Activity } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/admin/siptrace")({
   head: () => ({ meta: [{ title: "SIP Trace — Painel PABX" }] }),
+  errorComponent: AccessDeniedBoundary,
   beforeLoad: ({ context }) => {
     if (context.user?.role !== "admin") {
-      throw redirect({ to: "/dashboard" });
+      throw new AccessDeniedError();
     }
   },
   component: AdminSipTracePage,

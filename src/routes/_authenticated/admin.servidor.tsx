@@ -1,4 +1,5 @@
-import { createFileRoute, redirect } from "@tanstack/react-router";
+import { AccessDeniedError, AccessDeniedBoundary } from "@/components/access-denied";
+import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
 import { pingAgent, getMyTenant } from "@/lib/ramais.functions";
@@ -8,9 +9,10 @@ import { CheckCircle2, XCircle, Server } from "lucide-react";
 
 export const Route = createFileRoute("/_authenticated/admin/servidor")({
   head: () => ({ meta: [{ title: "Servidor — Painel PABX" }] }),
+  errorComponent: AccessDeniedBoundary,
   beforeLoad: ({ context }) => {
     if (context.user?.role !== "admin") {
-      throw redirect({ to: "/dashboard" });
+      throw new AccessDeniedError();
     }
   },
   component: ServidorPage,

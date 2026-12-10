@@ -1,5 +1,6 @@
+import { AccessDeniedError, AccessDeniedBoundary } from "@/components/access-denied";
 import { FieldHelp } from "@/components/field-help";
-import { createFileRoute, redirect, useRouter } from "@tanstack/react-router";
+import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { Check, Plus, Search, Trash2, ShieldCheck } from "lucide-react";
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -18,9 +19,10 @@ import { createFirewall, deleteFirewall, listFirewall } from "@/lib/firewall.fun
 
 export const Route = createFileRoute("/_authenticated/admin/whitelist")({
   head: () => ({ meta: [{ title: "WhiteList — Painel PABX" }] }),
+  errorComponent: AccessDeniedBoundary,
   beforeLoad: ({ context }) => {
     if (context.user?.role !== "admin") {
-      throw redirect({ to: "/dashboard" });
+      throw new AccessDeniedError();
     }
   },
   loader: async () => {

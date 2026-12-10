@@ -1,3 +1,4 @@
+import { AccessDeniedError, AccessDeniedBoundary } from "@/components/access-denied";
 import { FieldHelp } from "@/components/field-help";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -81,17 +82,10 @@ export const Route = createFileRoute("/_authenticated/cliente/pesquisa-satisfaca
       (config) => config.chave === "modulos.pesquisa_satisfacao" && config.valor === "true",
     );
     if (!iaEnabled) {
-      throw new Error("403: Módulo não autorizado");
+      throw new AccessDeniedError("O módulo de Pesquisa de Satisfação não está ativo.");
     }
   },
-  errorComponent: () => (
-    <div className="flex h-[80vh] flex-col items-center justify-center gap-4 text-center">
-      <h1 className="text-4xl font-bold">403</h1>
-      <p className="text-muted-foreground">
-        Ops! O módulo de Pesquisa de Satisfação não está ativo.
-      </p>
-    </div>
-  ),
+  errorComponent: AccessDeniedBoundary,
   component: Page,
 });
 

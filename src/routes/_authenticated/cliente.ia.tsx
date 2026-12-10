@@ -1,3 +1,4 @@
+import { AccessDeniedError, AccessDeniedBoundary } from "@/components/access-denied";
 import { FieldHelp } from "@/components/field-help";
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
@@ -86,15 +87,10 @@ export const Route = createFileRoute("/_authenticated/cliente/ia")({
       (config) => config.chave === "modulos.ia" && config.valor === "true",
     );
     if (!iaEnabled) {
-      throw new Error("403: Módulo não autorizado");
+      throw new AccessDeniedError("O módulo de IA não está ativo.");
     }
   },
-  errorComponent: () => (
-    <div className="flex h-[80vh] flex-col items-center justify-center gap-4 text-center">
-      <h1 className="text-4xl font-bold">403</h1>
-      <p className="text-muted-foreground">Ops! O módulo de IA não está ativo.</p>
-    </div>
-  ),
+  errorComponent: AccessDeniedBoundary,
   component: IaPage,
 });
 
