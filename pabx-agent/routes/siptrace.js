@@ -1,6 +1,10 @@
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
+const { requireAdmin } = require("../middleware/admin");
+
+// Scope the guard: this router is mounted at the application root.
+router.use("/siptrace", requireAdmin);
 const { hepEmitter } = require("../services/hep-collector");
 
 function extrairPartesSip(rawSip = "") {

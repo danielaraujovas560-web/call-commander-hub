@@ -13,7 +13,7 @@ function requireJwt(req, res, next) {
   }
 
   try {
-    const p = jwt.verify(m[1], JWT_SECRET);
+    const p = jwt.verify(m[1], JWT_SECRET, { algorithms: ["HS256"] });
 
     if (p.type === "ramal") {
       if (!p.endpoint_id || !p.tenant_id)
@@ -24,6 +24,14 @@ function requireJwt(req, res, next) {
       req.ramalTenantId = p.tenant_id;
 
       return next();
+    }
+
+    // Accept legacy user tokens until they expire; never accept WS tickets.
+    if ((p.type !== undefined && p.type !== "user") ||
+        typeof p.sub !== "string" || !p.sub ||
+        !["admin", "cliente"].includes(p.role) ||
+        p.endpoint_id !== undefined || p.tenant_id !== undefined) {
+      return res.status(401).json({ error: "token de usuário inválido" });
     }
 
     req.authType = "user";

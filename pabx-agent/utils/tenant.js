@@ -45,16 +45,13 @@ function getTenant(req, res) {
     return debugTenant;
   }
 
-  if (req.tenantId) return req.tenantId;
+  const tenant = Number(req.tenantId);
+  if (Number.isSafeInteger(tenant) && tenant > 0) return tenant;
 
-  const t = Number(req.header("X-Tenant-Id") || req.query?.tenant_id);
-  if (!t || Number.isNaN(t)) {
-    if (res && !res.headersSent) {
-      res.status(400).json({ error: "X-Tenant-Id header required" });
-    }
-    return null;
+  if (res && !res.headersSent) {
+    res.status(403).json({ error: "Tenant não autorizado." });
   }
-  return t;
+  return null;
 }
 
 function getDebugTenant(req) {

@@ -46,6 +46,7 @@ function detectLocalServerIp(): string {
 export const getSipTraceConfig = createServerFn({ method: "GET" })
   .middleware([requireAuth])
   .handler(async ({ context }) => {
+    if (context.role !== "admin") throw new Error("Forbidden: admin required");
     const cfg = await authenticatedAgentFetch<{ hepPort: number; serverIp?: string }>(
       context,
       "/siptrace/config",
@@ -67,6 +68,7 @@ export const listSipCalls = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
+    if (context.role !== "admin") throw new Error("Forbidden: admin required");
     const query = data?.q?.trim() || "";
     const res = await authenticatedAgentFetch<{ calls: SipCallSummary[] }>(
       context,
@@ -83,6 +85,7 @@ export const getSipCallPackets = createServerFn({ method: "GET" })
   .middleware([requireAuth])
   .validator((d: unknown) => z.object({ callId: z.string().min(1) }).parse(d))
   .handler(async ({ data, context }) => {
+    if (context.role !== "admin") throw new Error("Forbidden: admin required");
     const res = await authenticatedAgentFetch<{ packets: SipPacket[] }>(
       context,
       `/siptrace/calls/${encodeURIComponent(data.callId)}`,

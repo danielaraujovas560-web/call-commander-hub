@@ -31,12 +31,17 @@ export const requireAuth = createMiddleware({ type: "function" }).server(async (
 
   let payload: jwt.JwtPayload;
   try {
-    payload = jwt.verify(token, JWT_SECRET) as jwt.JwtPayload;
+    payload = jwt.verify(token, JWT_SECRET, { algorithms: ["HS256"] }) as jwt.JwtPayload;
   } catch {
     throw new Error("Unauthorized: Invalid token");
   }
-  if (!payload.sub) {
-    throw new Error("Unauthorized: No user ID found in token");
+  if (
+    (payload.type !== undefined && payload.type !== "user") ||
+    typeof payload.sub !== "string" || !payload.sub ||
+    (payload.role !== "admin" && payload.role !== "cliente") ||
+    payload.endpoint_id !== undefined || payload.tenant_id !== undefined
+  ) {
+    throw new Error("Unauthorized: Invalid user token");
   }
 
   return next({

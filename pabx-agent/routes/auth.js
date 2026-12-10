@@ -24,7 +24,7 @@ router.post("/auth/login", async (req, res) => {
       [u.id],
     );
     const role = roleRow?.role || "cliente";
-    const token = jwt.sign({ sub: u.id, role }, JWT_SECRET, { expiresIn: "8h" });
+    const token = jwt.sign({ sub: String(u.id), role, type: "user" }, JWT_SECRET, { expiresIn: "8h", algorithm: "HS256" });
     res.json({ token, user: { id: u.id, nome: u.nome, email: u.email, role } });
   } catch (e) {
     res.status(500).json({ error: String(e.message || e) });
