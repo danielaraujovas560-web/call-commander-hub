@@ -64,6 +64,7 @@ const adminNav: NavItem[] = [
   { to: "/admin/usuarios", label: "Usuários", icon: UsersRound },
   { to: "/admin/configuracoes", label: "Configurações", icon: Settings },
   { to: "/admin/servidor", label: "Servidor", icon: Server },
+  { to: "/admin/diagnosticos", label: "Diagnóstico", icon: Activity },
   { to: "/admin/siptrace", label: "SIP Trace", icon: Activity },
 ];
 

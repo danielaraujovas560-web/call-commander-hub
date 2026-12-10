@@ -36,6 +36,7 @@ import { Route as AuthenticatedAdminWhitelistRouteImport } from './routes/_authe
 import { Route as AuthenticatedAdminUsuariosRouteImport } from './routes/_authenticated/admin.usuarios'
 import { Route as AuthenticatedAdminSiptraceRouteImport } from './routes/_authenticated/admin.siptrace'
 import { Route as AuthenticatedAdminServidorRouteImport } from './routes/_authenticated/admin.servidor'
+import { Route as AuthenticatedAdminDiagnosticosRouteImport } from './routes/_authenticated/admin.diagnosticos'
 import { Route as AuthenticatedAdminConfiguracoesRouteImport } from './routes/_authenticated/admin.configuracoes'
 import { Route as AuthenticatedAdminBlacklistRouteImport } from './routes/_authenticated/admin.blacklist'
 import { Route as AuthenticatedClienteRelatoriosUrasRouteImport } from './routes/_authenticated/cliente.relatorios.uras'
@@ -197,6 +198,12 @@ const AuthenticatedAdminServidorRoute =
     path: '/admin/servidor',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedAdminDiagnosticosRoute =
+  AuthenticatedAdminDiagnosticosRouteImport.update({
+    id: '/admin/diagnosticos',
+    path: '/admin/diagnosticos',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedAdminConfiguracoesRoute =
   AuthenticatedAdminConfiguracoesRouteImport.update({
     id: '/admin/configuracoes',
@@ -250,6 +257,7 @@ export interface FileRoutesByFullPath {
   '/admin/blacklist': typeof AuthenticatedAdminBlacklistRoute
   '/admin/configuracoes': typeof AuthenticatedAdminConfiguracoesRoute
   '/admin/servidor': typeof AuthenticatedAdminServidorRoute
+  '/admin/diagnosticos': typeof AuthenticatedAdminDiagnosticosRoute
   '/admin/siptrace': typeof AuthenticatedAdminSiptraceRoute
   '/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
   '/admin/whitelist': typeof AuthenticatedAdminWhitelistRoute
@@ -284,6 +292,7 @@ export interface FileRoutesByTo {
   '/admin/blacklist': typeof AuthenticatedAdminBlacklistRoute
   '/admin/configuracoes': typeof AuthenticatedAdminConfiguracoesRoute
   '/admin/servidor': typeof AuthenticatedAdminServidorRoute
+  '/admin/diagnosticos': typeof AuthenticatedAdminDiagnosticosRoute
   '/admin/siptrace': typeof AuthenticatedAdminSiptraceRoute
   '/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
   '/admin/whitelist': typeof AuthenticatedAdminWhitelistRoute
@@ -321,6 +330,7 @@ export interface FileRoutesById {
   '/_authenticated/admin/blacklist': typeof AuthenticatedAdminBlacklistRoute
   '/_authenticated/admin/configuracoes': typeof AuthenticatedAdminConfiguracoesRoute
   '/_authenticated/admin/servidor': typeof AuthenticatedAdminServidorRoute
+  '/_authenticated/admin/diagnosticos': typeof AuthenticatedAdminDiagnosticosRoute
   '/_authenticated/admin/siptrace': typeof AuthenticatedAdminSiptraceRoute
   '/_authenticated/admin/usuarios': typeof AuthenticatedAdminUsuariosRoute
   '/_authenticated/admin/whitelist': typeof AuthenticatedAdminWhitelistRoute
@@ -358,6 +368,7 @@ export interface FileRouteTypes {
     | '/admin/blacklist'
     | '/admin/configuracoes'
     | '/admin/servidor'
+    | '/admin/diagnosticos'
     | '/admin/siptrace'
     | '/admin/usuarios'
     | '/admin/whitelist'
@@ -392,6 +403,7 @@ export interface FileRouteTypes {
     | '/admin/blacklist'
     | '/admin/configuracoes'
     | '/admin/servidor'
+    | '/admin/diagnosticos'
     | '/admin/siptrace'
     | '/admin/usuarios'
     | '/admin/whitelist'
@@ -428,6 +440,7 @@ export interface FileRouteTypes {
     | '/_authenticated/admin/blacklist'
     | '/_authenticated/admin/configuracoes'
     | '/_authenticated/admin/servidor'
+    | '/_authenticated/admin/diagnosticos'
     | '/_authenticated/admin/siptrace'
     | '/_authenticated/admin/usuarios'
     | '/_authenticated/admin/whitelist'
@@ -653,6 +666,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedAdminServidorRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/admin/diagnosticos': {
+      id: '/_authenticated/admin/diagnosticos'
+      path: '/admin/diagnosticos'
+      fullPath: '/admin/diagnosticos'
+      preLoaderRoute: typeof AuthenticatedAdminDiagnosticosRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/admin/configuracoes': {
       id: '/_authenticated/admin/configuracoes'
       path: '/admin/configuracoes'
@@ -767,6 +787,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAdminBlacklistRoute: typeof AuthenticatedAdminBlacklistRoute
   AuthenticatedAdminConfiguracoesRoute: typeof AuthenticatedAdminConfiguracoesRoute
   AuthenticatedAdminServidorRoute: typeof AuthenticatedAdminServidorRoute
+  AuthenticatedAdminDiagnosticosRoute: typeof AuthenticatedAdminDiagnosticosRoute
   AuthenticatedAdminSiptraceRoute: typeof AuthenticatedAdminSiptraceRoute
   AuthenticatedAdminUsuariosRoute: typeof AuthenticatedAdminUsuariosRoute
   AuthenticatedAdminWhitelistRoute: typeof AuthenticatedAdminWhitelistRoute
@@ -779,6 +800,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAdminBlacklistRoute: AuthenticatedAdminBlacklistRoute,
   AuthenticatedAdminConfiguracoesRoute: AuthenticatedAdminConfiguracoesRoute,
   AuthenticatedAdminServidorRoute: AuthenticatedAdminServidorRoute,
+  AuthenticatedAdminDiagnosticosRoute: AuthenticatedAdminDiagnosticosRoute,
   AuthenticatedAdminSiptraceRoute: AuthenticatedAdminSiptraceRoute,
   AuthenticatedAdminUsuariosRoute: AuthenticatedAdminUsuariosRoute,
   AuthenticatedAdminWhitelistRoute: AuthenticatedAdminWhitelistRoute,

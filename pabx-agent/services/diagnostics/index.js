@@ -1,0 +1,81 @@
+const os = require("node:os");
+const fs = require("node:fs/promises");
+const { performance } = require("node:perf_hooks");
+const pool = require("../../config/db");
+const { amiAction } = require("../../ami");
+
+const TTL = 15000;
+let cached = null;
+let pending = null;
+let dbPending = null;
+
+function cpuTotals() {
+  return os.cpus().reduce((acc, cpu) => {
+    acc.idle += cpu.times.idle;
+    acc.total += Object.values(cpu.times).reduce((a, b) => a + b, 0);
+    return acc;
+  }, { idle: 0, total: 0 });
+}
+let previousCpu = cpuTotals();
+
+function numberOrNull(value) {
+  if (value == null || String(value).trim() === "") return null;
+  const n = Number(value);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+}
+
+async function database() {
+  if (!dbPending) {
+    const start = performance.now();
+    dbPending = pool.query({ sql: "SELECT 1", timeout: 3000 })
+      .then(() => ({ status: "online", latencyMs: Math.round(performance.now() - start) }))
+      .catch(() => ({ status: "unavailable", latencyMs: null }))
+      .finally(() => { dbPending = null; });
+  }
+  let timer;
+  try {
+    return await Promise.race([dbPending, new Promise(resolve => {
+      timer = setTimeout(() => resolve({ status: "unavailable", latencyMs: null }), 3500);
+    })]);
+  } finally { clearTimeout(timer); }
+}
+
+async function asterisk() {
+  try {
+    const response = await amiAction({ action: "CoreStatus" }, 4000);
+    const fields = Object.fromEntries(Object.entries(response || {}).map(([k,v]) => [k.toLowerCase(), v]));
+    if (String(fields.response).toLowerCase() !== "success") throw new Error("AMI rejected");
+    return { status: "online", activeCalls: numberOrNull(fields.corecurrentcalls),
+      startupDate: fields.corestartupdate || null, startupTime: fields.corestartuptime || null };
+  } catch {
+    return { status: "unavailable", activeCalls: null, startupDate: null, startupTime: null };
+  }
+}
+
+async function collect() {
+  const now = cpuTotals();
+  const delta = now.total - previousCpu.total;
+  const cpuPercent = delta > 0 ? Math.max(0, Math.min(100, Math.round(100 * (1 - (now.idle - previousCpu.idle) / delta)))) : null;
+  previousCpu = now;
+  const total = os.totalmem();
+  const free = os.freemem();
+  const [db, pbx, disk] = await Promise.all([
+    database(), asterisk(),
+    fs.statfs("/").then(s => ({ totalBytes: s.blocks * s.bsize, availableBytes: s.bavail * s.bsize })).catch(() => null),
+  ]);
+  return { sampledAt: new Date().toISOString(), agent: { status: "online", uptimeSeconds: Math.floor(process.uptime()) },
+    system: { hostname: os.hostname(), cpuPercent, logicalCpus: os.cpus().length, memoryTotalBytes: total,
+      memoryFreeBytes: free, uptimeSeconds: Math.floor(os.uptime()), disk },
+    database: db, asterisk: pbx };
+}
+
+async function getSnapshot() {
+  if (cached && Date.now() - cached.at < TTL) return cached.value;
+  if (!pending) pending = collect().then(value => {
+    cached = { at: Date.now(), value };
+    return value;
+  }).finally(() => { pending = null; });
+  return pending;
+}
+
+module.exports = { getSnapshot };

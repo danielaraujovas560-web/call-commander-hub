@@ -190,6 +190,7 @@ app.use(adminUsersRoutes);
 app.use(adminTenantRoutes);
 app.use(firewall);
 app.use(siptrace);
+app.use(require("./routes/diagnostics"));
 app.use(clientes);
 app.use(configGeral);
 
