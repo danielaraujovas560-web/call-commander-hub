@@ -4,6 +4,10 @@ const { performance } = require("node:perf_hooks");
 const pool = require("../../config/db");
 const { amiAction } = require("../../ami");
 
+const {ping}=require("./ami-collector");
+const {trunks}=require("./trunk-collector");
+const {collectAri}=require("./ari-collector");
+const rtp=require("./rtp-collector");
 const TTL = 15000;
 let cached = null;
 let pending = null;
@@ -59,14 +63,15 @@ async function collect() {
   previousCpu = now;
   const total = os.totalmem();
   const free = os.freemem();
-  const [db, pbx, disk] = await Promise.all([
+  const [db, pbx, disk, amiLatencyMs, ari, trunkData] = await Promise.all([
     database(), asterisk(),
     fs.statfs("/").then(s => ({ totalBytes: s.blocks * s.bsize, availableBytes: s.bavail * s.bsize })).catch(() => null),
+    ping(), collectAri(), trunks(),
   ]);
   return { sampledAt: new Date().toISOString(), agent: { status: "online", uptimeSeconds: Math.floor(process.uptime()) },
     system: { hostname: os.hostname(), cpuPercent, logicalCpus: os.cpus().length, memoryTotalBytes: total,
       memoryFreeBytes: free, uptimeSeconds: Math.floor(os.uptime()), disk },
-    database: db, asterisk: pbx };
+    database: db, asterisk: pbx, amiLatencyMs, ari, trunks: trunkData, rtp: rtp.snapshot() };
 }
 
 async function getSnapshot() {

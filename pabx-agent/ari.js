@@ -7,6 +7,7 @@ const ARI_PASSWORD = process.env.ARI_PASSWORD;
 const ARI_APP_NAME = process.env.ARI_APP_NAME;
 
 let client = null;
+let websocketStatus = "unknown";
 let connecting = null;
 let onClientReady = null;
 let replacementScheduled = false;
@@ -42,12 +43,14 @@ async function connectARI() {
         // O evento WebSocketConnected também é emitido quando o socket
         // recupera a conexão sem trocar o objeto Client.
         novoClient.on("WebSocketConnected", () => {
-          if (client !== novoClient) return;
+          if (client && client !== novoClient) return;
+          websocketStatus = "online";
           logger.info("[ARI] WebSocket reconectado; reconciliando estado dos ramais...");
           notificarClientePronto(novoClient, true);
         });
 
         novoClient.on("WebSocketReconnecting", (err) => {
+          if (!client || client === novoClient) websocketStatus = "unavailable";
           logger.warn(
             "[ARI] WebSocket desconectado; tentando reconectar:",
             err?.message || err || "sem detalhes",
@@ -62,6 +65,7 @@ async function connectARI() {
             "[ARI] limite de reconexões do WebSocket atingido; será criado um novo cliente:",
             err?.message || err || "sem detalhes",
           );
+          websocketStatus = "unavailable";
           client = null;
 
           setTimeout(async () => {
@@ -80,6 +84,7 @@ async function connectARI() {
 
         // Este monitor observa o Asterisk inteiro, não apenas canais que entram no Stasis.
         // Sem subscribeAll=true, os eventos de chamadas/ramais de outros contextos não chegam.
+        websocketStatus = "unknown";
         await Promise.resolve(novoClient.start(ARI_APP_NAME, true));
 
         client = novoClient;
@@ -156,5 +161,6 @@ function registrarEventosARI(client) {
 
 module.exports = {
   connectARI,
+  getDiagnosticsAri: () => ({ client, websocketStatus }),
   setAriClientHandler,
 };
