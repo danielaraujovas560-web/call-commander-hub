@@ -186,7 +186,7 @@ app.use(authRoutesRamalWeb);
 
 // Tudo para baixo, usa JWT
 app.use(requireJwt);
-app.use(require("./middleware/admin-audit").auditMiddleware(require("./services/admin-audit-instance")));
+app.use(require("./middleware/admin-audit").auditMiddleware(require("./services/admin-audit-instance"),{pool}));
 app.use(require("./routes/admin-audit"));
 app.use(adminUsersRoutes);
 app.use(adminTenantRoutes);

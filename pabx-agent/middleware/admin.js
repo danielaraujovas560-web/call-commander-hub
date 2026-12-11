@@ -6,6 +6,7 @@ async function requireAdmin(req, res, next) {
     if (role !== "admin")
       return res.status(403).json({ error: "Acesso restrito a administradores." });
     req.role = role;
+    if(req.captureAudit)await req.captureAudit().catch(()=>{});
     next();
   } catch (e) {
     res.status(500).json({ error: String(e.message || e) });

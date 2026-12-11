@@ -1,16 +1,20 @@
 const {randomUUID}=require("node:crypto");
+const {cleanFieldChanges}=require("./audit-snapshots");
 const actions=new Set(["auth.login","users.create","users.update","users.delete","users.role","tenants.link","tenants.unlink","clients.create","clients.update","clients.limits","clients.delete","config.update","firewall.create","firewall.delete","diagnostics.ack","notifications.configure","notifications.test","notifications.connect","notifications.disconnect"]);
 for(const action of require("./tenant-audit-rules").actions)actions.add(action);
+for(const action of ["auth.logout","softphone.login","softphone.refresh","softphone.logout","tenants.upsert","notifications.read","diagnostics.simulation","recordings.access","cdr.ai_access","siptrace.access","conferences.mute"])actions.add(action);
 const short=(value,max=128)=>typeof value==="string"?value.slice(0,max):null;
-const identifier=value=>typeof value==="string"&&/^[a-zA-Z0-9_.:-]{1,128}$/.test(value)?value:null;
+const identifier=value=>typeof value==="string"&&/^[a-zA-Z0-9_.:+-]{1,128}$/.test(value)?value:null;
 const safeConfigKeys=new Set(["modulos.ia","modulos.pesquisa_satisfacao","modulos.cdr_csv","firewall.auto_block","firewall.max_auth_failures"]);
 function safeConfigValue(v){return typeof v==="boolean"||typeof v==="number"&&Number.isFinite(v)||typeof v==="string"&&/^(true|false|\d{1,12})$/.test(v)?v:null;}
 function cleanChanges(changes){
  if(!changes)return null;
+ if(changes.fields)return cleanFieldChanges(changes);
  if(safeConfigKeys.has(changes.key))return {key:changes.key,before:safeConfigValue(changes.before),after:safeConfigValue(changes.after)};
  if(changes.key==="ativo"){const flag=v=>v===true||v===1||v==="1"?true:v===false||v===0||v==="0"?false:null;return {key:"ativo",before:flag(changes.before),after:flag(changes.after)};}
  return null;
 }
+function parseChanges(raw){try{return raw?cleanChanges(JSON.parse(raw)):null;}catch{return null;}}
 function normalize(e){
  if(!actions.has(e.action))throw Error("Ação de auditoria inválida");
  if(!Number.isInteger(e.status)||e.status<100||e.status>599)throw Error("Status inválido");
@@ -43,7 +47,7 @@ function createAudit({pool,dev=process.env.DIAGNOSTICS_SIMULATION==="true",maxPe
   const where=" WHERE "+clauses.join(" AND ");
   const [[count]]=await pool.query("SELECT COUNT(*) AS total FROM "+table+where,args);
   const [rows]=await pool.query("SELECT a.*, (SELECT p.nome FROM profiles p WHERE p.id=a.actor_id LIMIT 1) AS actor_name FROM "+table+" a"+where+" ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?",[...args,limit,(page-1)*limit]);
-  return {page,limit,total:Number(count.total),items:rows.map(({changes_json,...row})=>({...row,changes:changes_json?cleanChanges(JSON.parse(changes_json)):null})),status:snapshot()};
+  return {page,limit,total:Number(count.total),items:rows.map(({changes_json,...row})=>({...row,changes:parseChanges(changes_json)})),status:snapshot()};
  }
  function snapshot(){return {ready,pending,written,failed,dropped,environment:dev?"dev":"production"};}
  return {init,record,list,snapshot};

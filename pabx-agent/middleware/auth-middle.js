@@ -32,7 +32,7 @@ async function tenantMiddleware(req, res, next) {
     }
 
     req.tenantId = tenantId;
-
+    if(req.captureAudit)await req.captureAudit().catch(()=>{});
     next();
   } catch (err) {
     return res.status(403).json({
