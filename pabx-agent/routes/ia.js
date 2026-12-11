@@ -251,6 +251,7 @@ router.post("/ia", async (req, res) => {
       ],
     );
 
+    res.locals.adminAudit={resourceId:String(result.insertId)};
     return res.status(201).json({
       mensagem: "Configuração de IA criada com sucesso",
       id: result.insertId,
@@ -446,6 +447,7 @@ router.post("/ia-voices", async (req, res) => {
       [tenant, nome.trim(), voice_id.trim(), ia_model_id],
     );
 
+    res.locals.adminAudit={resourceId:String(result.insertId)};
     return res.status(201).json({
       mensagem: "Voz criada com sucesso",
       id: result.insertId,

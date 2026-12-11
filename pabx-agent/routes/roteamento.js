@@ -121,6 +121,7 @@ router.put("/roteamento/:numero", async (req, res) => {
       });
     }
 
+    res.locals.adminAudit={newResourceId:String(numero??numeroAtual)};
     return res.json({
       ok: true,
       affectedRows: result.affectedRows,

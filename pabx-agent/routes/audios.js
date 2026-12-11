@@ -325,6 +325,7 @@ router.post("/audios/:tipo", async (req, res) => {
       );
     }
 
+    res.locals.adminAudit={resourceId:audioIdentifier};
     return res.status(201).json({
       ok: true,
       audio_identifier: audioIdentifier,

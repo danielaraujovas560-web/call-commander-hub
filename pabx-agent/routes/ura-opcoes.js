@@ -52,6 +52,7 @@ router.post("/uras/:ura_identifier/opcoes", async (req, res) => {
       ],
     );
 
+    res.locals.adminAudit={resourceId:String(r.insertId),snapshotContext:{parent:uraIdentifier}};
     res.json({
       ok: true,
       id: r.insertId,

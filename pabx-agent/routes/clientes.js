@@ -44,6 +44,7 @@ router.post("/clientes", requireAdmin, async (req, res) => {
       [Number(tenant_id), String(razao_social).slice(0, 50)],
     );
     await conn.commit();
+    res.locals.adminAudit={resourceId:id,tenantId:Number(tenant_id)};
     res.json({
       ok: true,
       cliente: { id, tenant_id: Number(tenant_id), cnpj, razao_social, email, quantidade_ramais },

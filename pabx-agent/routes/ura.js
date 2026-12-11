@@ -240,6 +240,7 @@ router.post("/uras", async (req, res) => {
       ],
     );
 
+    res.locals.adminAudit={resourceId:uraIdentifier};
     res.json({
       ok: true,
       ura_identifier: r.ura_identifier,
@@ -433,6 +434,7 @@ router.put("/uras/:ura_identifier", async (req, res) => {
       );
     }
 
+    res.locals.adminAudit={newResourceId:newIdentifier};
     res.json({
       ok: true,
       ura_identifier: newIdentifier,

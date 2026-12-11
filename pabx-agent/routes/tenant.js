@@ -36,6 +36,7 @@ router.post("/tenants", requireAdmin, async (req, res) => {
        ON DUPLICATE KEY UPDATE nome = VALUES(nome)`,
       [Number(id), String(nome).slice(0, 50)],
     );
+    res.locals.adminAudit={resourceId:String(id),tenantId:Number(id)};
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: String(e.message || e) });

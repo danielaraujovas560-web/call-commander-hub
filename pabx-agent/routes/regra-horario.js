@@ -113,6 +113,7 @@ router.put("/regra-horario/:regra_identifier", async (req, res) => {
         tenant,
       ],
     );
+    res.locals.adminAudit={newResourceId:newRegraIdentifier};
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: String(e.message || e) });
