@@ -30,3 +30,5 @@ test("webhook rejects unsafe protocol, local networks and private IPs",()=>{
  for(const url of ["http://example.com","https://localhost/path","https://foo.internal/path","https://example.com:8443/a","https://user:pass@example.com/a"])assert.throws(()=>urlCheck(url));
  assert.equal(urlCheck("https://example.com/path").hostname,"example.com");
 });
+
+test("Baileys pairing is independent of notification activation",async()=>{let paired=0;const service=createService({filename:":memory:",repository:{load:async()=>({monitorEnabled:false,details:null})},baileys:{connect:async()=>{paired++;return {status:"qr_ready"};}}});assert.equal(service.settings().baileys.enabled,false);assert.equal((await service.connect()).status,"qr_ready");assert.equal(paired,1);assert.equal(service.snapshot().enabled,false);await assert.rejects(service.testChannel("baileys"),/Canal desativado/);});

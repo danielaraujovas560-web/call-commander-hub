@@ -42,7 +42,7 @@ function createService({filename=path.join(path.dirname(defaultPath()),"notifica
  const changed=config.monitorEnabled!==next.monitorEnabled;config=next;if(changed)onMonitorChange(config.monitorEnabled);return settings();}
  async function save(input){init();const next=validate(config,input);await repository.save(next);const changed=config.monitorEnabled!==next.monitorEnabled;config=next;if(!next.notificationsEnabled)db.prepare("UPDATE deliveries SET state='cancelled' WHERE state='pending'").run();if(changed)onMonitorChange(next.monitorEnabled);return settings();}
  function baileyState(){init();return baileys.state();}
- async function connect(){init();if(!config.baileys.enabled)throw Error("Canal Baileys desativado");return baileys.connect();}
+ async function connect(){init();return baileys.connect();}
  async function disconnect(){init();return baileys.disconnect();}
  function enqueue(events){init();const insert=db.prepare("INSERT INTO events(id,created,event) VALUES(?,?,?)");const delivery=db.prepare("INSERT INTO deliveries(id,event_id,channel,destination,state,next_at) VALUES(?,?,?,?,?,?)");
  db.exec("BEGIN");try{for(const e of events){const event={...e,eventId:randomUUID(),at:clock()};insert.run(event.eventId,event.at,JSON.stringify(event));if(config.notificationsEnabled&&config.events[e.type]&&(config.minSeverity==="warning"||e.incident.severity==="critical")){for(const channel of ["webhook","telegram","baileys"]){const c=config[channel];if(!c.enabled)continue;const destinations=channel==="webhook"?(c.url?[c.url]:[]):channel==="telegram"?(c.token?split(c.chats):[]):split(c.phones);for(const dest of destinations)delivery.run(randomUUID(),event.eventId,channel,dest,"pending",event.at);}}}

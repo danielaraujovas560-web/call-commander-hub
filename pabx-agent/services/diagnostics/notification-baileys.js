@@ -10,11 +10,13 @@ function createNotificationBaileys({root,load=()=>import("@whiskeysockets/bailey
     fs.mkdirSync(folder,{recursive:true,mode:0o700});
     const m=await load(),pino=require("pino"),QRCode=require("qrcode");
     const {state:auth,saveCreds}=await m.useMultiFileAuthState(folder);
-    const socket=m.default({auth,logger:pino({level:"silent"}),printQRInTerminal:false,syncFullHistory:false,generateHighQualityLinkPreview:false});
+    let version;try{version=(await m.fetchLatestWaWebVersion?.({}))?.version;}catch{}if(!version){try{version=(await m.fetchLatestBaileysVersion?.())?.version;}catch{}}
+    if(stopped)return;
+    const socket=m.default({...(version?{version}:{}),browser:m.Browsers.macOS("Chrome"),auth,logger:pino({level:"silent"}),printQRInTerminal:false,syncFullHistory:false,generateHighQualityLinkPreview:false});
     sock=socket;socket.ev.on("creds.update",saveCreds);
     socket.ev.on("connection.update",async u=>{
      if(stopped||sock!==socket)return;
-     if(u.qr){qr=await QRCode.toDataURL(u.qr,{width:260,margin:1});status="qr_ready";}
+     if(u.qr){try{const image=await QRCode.toDataURL(u.qr,{width:260,margin:1});if(!stopped&&sock===socket&&status!=="connected"){qr=image;status="qr_ready";}}catch{}}
      if(u.connection==="open"){status="connected";qr=null;number=socket.user?.id?.split(":")[0]?.split("@")[0]||null;}
      if(u.connection==="close"){
       status="disconnected";qr=null;sock=null;
