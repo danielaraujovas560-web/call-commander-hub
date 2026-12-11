@@ -8,6 +8,7 @@ const {ping}=require("./ami-collector");
 const {trunks}=require("./trunk-collector");
 const {collectAri}=require("./ari-collector");
 const rtp=require("./rtp-collector");
+const {collectStatus}=require("./media-status");
 const {aggregate,pageMedia}=require("./media");
 const TTL = 15000;
 const history = [];
@@ -65,13 +66,15 @@ async function collect() {
   previousCpu = now;
   const total = os.totalmem();
   const free = os.freemem();
-  const [db, pbx, disk, amiLatencyMs, ari, trunkData] = await Promise.all([
+  const [db, pbx, disk, amiLatencyMs, ari, trunkData, statusRows] = await Promise.all([
     database(), asterisk(),
     fs.statfs("/").then(s => ({ totalBytes: s.blocks * s.bsize, availableBytes: s.bavail * s.bsize })).catch(() => null),
-    ping(), collectAri(), trunks(),
+    ping(), collectAri(), trunks(), collectStatus(),
   ]);
   const {topology,...ariPublic}=ari;
-  const media=aggregate(rtp.snapshot(),topology,trunkData.rows.map(t=>t.endpoint));
+  const passive=new Map(rtp.snapshot().map(r=>[r.id,r]));
+  const rows=statusRows===null?[...passive.values()]:statusRows.map(r=>({...passive.get(r.id),...r,rx:passive.get(r.id)?.rx??null,tx:passive.get(r.id)?.tx??null}));
+  const media=aggregate(rows,topology,trunkData.rows.map(t=>t.endpoint));
   return { sampledAt: new Date().toISOString(), agent: { status: "online", uptimeSeconds: Math.floor(process.uptime()) },
     system: { hostname: os.hostname(), cpuPercent, logicalCpus: os.cpus().length, memoryTotalBytes: total,
       memoryFreeBytes: free, uptimeSeconds: Math.floor(os.uptime()), disk },

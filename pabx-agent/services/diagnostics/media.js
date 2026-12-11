@@ -26,12 +26,13 @@ function aggregate(rows,topology,trunks){
     const conference=b?.technology==="softmix"&&String(b.name||"").startsWith("ConfBridge");
     const key=b?"bridge:"+b.id:"linked:"+ (r.linkedid||r.id);
     const g=groups.get(key)||{id:key,type:conference?"conference":b?"bridge":"call",name:b?.name||"",channels:[],quality:"unknown",rttMs:null,lossPercent:null};
-    const rtt=r.tx?.rttMs>0?r.tx.rttMs:null;
+    const metrics=r.metrics??r.syntheticMetrics;
+    const rtt=metrics?.rttMs??(r.tx?.rttMs>0?r.tx.rttMs:null);
     // Asterisk event encoding must be confirmed on the deployed build before conversion.
-    const loss=r.syntheticMetrics?.lossPercent??null,jitter=r.syntheticMetrics?.jitterMs??null;
+    const loss=metrics?.lossPercent??null,jitter=metrics?.jitterMs??null;
     const q=quality(rtt,loss,jitter);
     const ep=endpoint(r.channel);
-    const channel={...r,endpoint:ep,kind:trunkSet.has(ep)?"trunk":"extension",rttMs:rtt,lossPercent:loss,jitterMs:jitter,codec:r.syntheticMetrics?.codec??null,clockHz:r.syntheticMetrics?.clockHz??null,quality:q};
+    const channel={...r,endpoint:ep,kind:trunkSet.has(ep)?"trunk":"extension",rttMs:rtt,lossPercent:loss,jitterMs:jitter,codec:metrics?.codec??null,clockHz:metrics?.clockHz??null,quality:q};
     g.channels.push(channel);g.rttMs=max([g.rttMs,rtt]);g.lossPercent=max([g.lossPercent,loss]);
     if(rank(q)>rank(g.quality))g.quality=q;
     counts[q]++;if(rtt!==null){sum+=rtt;n++;}if(rtt===null||loss===null||jitter===null)partial++;
