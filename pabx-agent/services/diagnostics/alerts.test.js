@@ -1,0 +1,9 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+const {createEngine,observations,createMonitor}=require("./alerts");
+const row=(at,value)=>({key:"cpu",label:"CPU",at,value,warning:80,critical:95});
+test("distinct samples confirm and recover",()=>{const e=createEngine();for(const at of [1,1,2])e.ingest([row(at,90)],at);assert.equal(e.snapshot().activeCount,0);e.ingest([row(3,90)],3);assert.equal(e.snapshot().activeCount,1);for(const at of [4,5,6])e.ingest([row(at,10)],at);assert.equal(e.snapshot().activeCount,0);assert.equal(e.snapshot().history.length,1);});
+test("unknown does not resolve and resets confirmation",()=>{const e=createEngine();for(const at of [1,2,3])e.ingest([row(at,99)],at);e.ingest([row(4,0)],4);e.ingest([row(5,null)],5);for(const at of [6,7])e.ingest([row(at,0)],at);assert.equal(e.snapshot().activeCount,1);e.ingest([row(8,0)],8);assert.equal(e.snapshot().activeCount,0);});
+test("stale gaps break consecutive samples",()=>{const e=createEngine({maxGap:10});for(const at of [1,2,20])e.ingest([row(at,90)],at);assert.equal(e.snapshot().activeCount,0);});
+test("memory available and missing metrics",()=>{const rows=observations({sampledAt:new Date(1000).toISOString(),system:{memoryTotalBytes:100},infrastructure:{memory:{available:70}}});assert.equal(rows.find(r=>r.key==="ram").value,30);assert.equal(rows.find(r=>r.key==="db.connections").value,null);});
+test("cached trunk timestamps are preserved",()=>{const rows=observations({sampledAt:new Date(1000).toISOString(),trunks:{status:"online",rows:[{endpoint:"t",monitor:{history:[{at:500,state:"up",latencyMs:20}]}}]}});assert.equal(rows.find(r=>r.key==="trunk:t").at,500);});
+test("monitor is opt-in",()=>{const m=createMonitor(async()=>({}));assert.equal(m.snapshot().enabled,false);m.start();assert.equal(m.snapshot().enabled,true);m.stop();assert.equal(m.snapshot().enabled,false);});

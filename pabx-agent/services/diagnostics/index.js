@@ -99,6 +99,7 @@ async function getSnapshot() {
 
 async function getPage(query){
   const {media,...snapshot}=await getSnapshot();
-  return {...snapshot,media:pageMedia(media,query)};
+  return {...snapshot,alerts:alertMonitor.snapshot(),media:pageMedia(media,query)};
 }
-module.exports = { getSnapshot,getPage };
+const alertMonitor=require("./alerts").createMonitor(getSnapshot);
+module.exports = { getSnapshot,getPage,alertMonitor };
