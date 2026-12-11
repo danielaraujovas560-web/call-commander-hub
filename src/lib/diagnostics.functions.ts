@@ -8,6 +8,7 @@ export type MediaQualityLevel = "unknown"|"excellent"|"good"|"warning"|"poor"|"c
 export type MediaChannel = {id:string;linkedid:string;channel:string;endpoint:string;kind:string;rx:RtcpSample|null;tx:RtcpSample|null;rttMs:number|null;lossPercent:number|null;jitterMs:number|null;codec:string|null;clockHz:number|null;quality:MediaQualityLevel};
 export type MediaPage = {summary:{channels:number;counts:Record<MediaQualityLevel,number>;partial:number;averageRtt:number|null;conferences:number;sessions:number;topologyAvailable:boolean};total:number;page:number;pageSize:number;sessions:{id:string;type:string;name:string;channels:MediaChannel[];channelCount:number;quality:MediaQualityLevel;rttMs:number|null;lossPercent:number|null;missing:number}[]};
 export interface DiagnosticsSnapshot {
+  simulationEnabled?: boolean;
   history: { at: number; ami: number | null; ari: number | null; db: number | null }[];
   amiLatencyMs: number | null;
   ari: { status: Status; websocketStatus: Status | "unknown"; latencyMs: number | null; channels: number | null; bridges: number | null };
@@ -27,3 +28,12 @@ export const getDiagnostics = createServerFn({ method: "GET" })
     if (context.role !== "admin") throw new Error("Forbidden: admin required");
     return authenticatedAgentFetch<DiagnosticsSnapshot>(context, "/admin/diagnostics?" + new URLSearchParams({page:String(data.page),search:data.search,type:data.type,quality:data.quality}).toString());
   });
+
+export const getDiagnosticSimulation = createServerFn({method:"GET"})
+ .middleware([requireAuth])
+ .inputValidator((data:{page:number;search:string;type:string;quality:string;count:number;conferences:boolean;problems:boolean})=>data)
+ .handler(async ({context,data})=>{
+   if(context.role!=="admin")throw new Error("Forbidden: admin required");
+   const params=new URLSearchParams({simulation:"true",page:String(data.page),search:data.search,type:data.type,quality:data.quality,count:String(data.count),conferences:String(data.conferences),problems:String(data.problems)});
+   return authenticatedAgentFetch<{media:MediaPage;history:DiagnosticsSnapshot["history"];simulated:true}>(context,"/admin/diagnostics?"+params.toString());
+ });

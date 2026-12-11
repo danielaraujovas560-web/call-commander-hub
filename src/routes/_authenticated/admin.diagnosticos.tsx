@@ -1,3 +1,4 @@
+import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -7,7 +8,7 @@ import { AccessDeniedError, AccessDeniedBoundary } from "@/components/access-den
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { getDiagnostics, type DiagnosticsSnapshot } from "@/lib/diagnostics.functions";
+import { getDiagnostics, getDiagnosticSimulation, type DiagnosticsSnapshot } from "@/lib/diagnostics.functions";
 
 export const Route = createFileRoute("/_authenticated/admin/diagnosticos")({
   head: () => ({ meta: [{ title: "Central de Diagnóstico — Painel PABX" }] }),
@@ -33,18 +34,20 @@ function State({status}:{status:string}) {
   return <Badge variant="outline" className={good?"text-green-600 border-green-500/40":bad?"text-red-500 border-red-500/40":"text-amber-600 border-amber-500/40"}>{good?"Disponível":bad?"Indisponível":status==="NonQualified"?"Sem Qualify":status==="stale"?"Desatualizado":"Não confirmado"}</Badge>;
 }
 function LatencyHistory({history}:{history:DiagnosticsSnapshot["history"]}) {
-  const rows=history||[];
-  const max=Math.max(10,...rows.flatMap(r=>[r.ami??0,r.ari??0,r.db??0]));
-  const end=rows.at(-1)?.at??0;
-  return <Card><CardHeader><CardTitle className="text-base">Latência · últimos 15 minutos</CardTitle></CardHeader><CardContent>
-    {rows.length<2?<p className="text-sm text-muted-foreground">Aguardando novas amostras.</p>:<svg viewBox="0 0 600 160" className="w-full" preserveAspectRatio="none" style={{height:220}} role="img" aria-label="Histórico de latência AMI, ARI e MariaDB">
-      {[0,1,2,3,4].map(i=><g key={i}><line x1="48" x2="590" y1={10+i*32} y2={10+i*32} stroke="currentColor" opacity=".12"/><text x="0" y={14+i*32} fontSize="10" fill="currentColor">{(max*(1-i/4)).toFixed(0)} ms</text></g>)}
-      {(["ami","ari","db"] as const).map((key,k)=>rows.map((r,i)=>{const prev=rows[i-1];const a=prev?.[key],b=r[key];if(!prev||a==null||b==null||r.at-prev.at>45000)return null;return <line key={key+i} x1={48+542*(prev.at-end+900000)/900000} x2={48+542*(r.at-end+900000)/900000} y1={138-128*a/max} y2={138-128*b/max} stroke={["#3b82f6","#a855f7","#14b8a6"][k]} strokeWidth="2"/>;}))}
-      <text x="48" y="155" fontSize="10" fill="currentColor">-15 min</text><text x="560" y="155" fontSize="10" fill="currentColor">Agora</text>
-    </svg>}
-    <div className="flex gap-4 text-xs"><span className="text-blue-500">● AMI</span><span className="text-purple-500">● ARI</span><span className="text-teal-500">● MariaDB</span></div>
-    <p className="mt-2 text-xs text-muted-foreground">Amostras sob demanda, em memória; lacunas indicam ausência de coleta.</p>
-  </CardContent></Card>;
+ const [period,setPeriod]=useState(15);
+ const [visible,setVisible]=useState<string[]>(["ami","ari","db"]);
+ const [separate,setSeparate]=useState(false);
+ const end=history?.at(-1)?.at??0;
+ const rows=(history||[]).filter(r=>r.at>=end-period*60000);
+ const data:DiagnosticsSnapshot["history"]=[];
+ for(const r of rows){const prev=data.at(-1);if(prev&&r.at-prev.at>45000)data.push({at:prev.at+15000,ami:null,ari:null,db:null});data.push(r);}
+ const series=[{key:"ami",name:"AMI",color:"#3b82f6"},{key:"ari",name:"ARI",color:"#a855f7"},{key:"db",name:"MariaDB",color:"#14b8a6"}] as const;
+ const chart=(keys:string[])=> <div className="h-[280px] w-full min-w-0"><ResponsiveContainer width="100%" height="100%"><LineChart data={data} margin={{top:12,right:20,bottom:5,left:5}}><CartesianGrid strokeDasharray="3 3" opacity={0.2}/><XAxis dataKey="at" type="number" domain={["dataMin","dataMax"]} tickFormatter={v=>new Date(v).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit",second:period===1?"2-digit":undefined})} minTickGap={35}/><YAxis domain={[0,(v:number)=>Math.max(10,Math.ceil(v/10)*10)]} unit=" ms" width={65}/><Tooltip labelFormatter={v=>new Date(Number(v)).toLocaleTimeString("pt-BR")} formatter={(v:number)=>ms(v)}/>{series.filter(s=>keys.includes(s.key)).map(s=><Line key={s.key} name={s.name} dataKey={s.key} stroke={s.color} strokeWidth={2} dot={rows.length<10} connectNulls={false} isAnimationActive={false}/>)}</LineChart></ResponsiveContainer></div>;
+ return <Card><CardHeader><CardTitle className="text-base">Histórico de latência</CardTitle></CardHeader><CardContent className="space-y-3">
+ <div className="flex flex-wrap gap-2">{[1,5,15].map(p=><Button key={p} size="sm" variant={period===p?"default":"outline"} onClick={()=>setPeriod(p)}>{p} min</Button>)}<Button size="sm" variant={separate?"default":"outline"} onClick={()=>setSeparate(!separate)}>Escalas independentes</Button></div>
+ <div className="grid gap-2 sm:grid-cols-3">{series.map(s=>{const values=rows.map(r=>r[s.key]).filter((v):v is number=>v!=null);return <button key={s.key} aria-pressed={visible.includes(s.key)} className={"text-left rounded border p-3 "+(visible.includes(s.key)?"":"opacity-50")} onClick={()=>setVisible(v=>v.includes(s.key)?v.filter(k=>k!==s.key):[...v,s.key])}><span style={{color:s.color}}>{s.name}</span><p className="text-xl font-semibold">{ms(rows.at(-1)?.[s.key])}</p><p className="text-xs">Mín {ms(values.length?Math.min(...values):null)} · Méd {ms(values.length?values.reduce((a,b)=>a+b,0)/values.length:null)} · Máx {ms(values.length?Math.max(...values):null)}</p></button>;})}</div>
+ {rows.length<2?<p>Aguardando novas amostras.</p>:visible.length===0?<p>Selecione uma série.</p>:separate?series.filter(s=>visible.includes(s.key)).map(s=><div key={s.key}><p className="text-sm">{s.name}</p>{chart([s.key])}</div>):chart(visible)}
+ <p className="text-xs text-muted-foreground">Janela de até {period} min, ajustada às amostras disponíveis. Lacunas indicam ausência de coleta.</p></CardContent></Card>;
 }
 const qualityNames={unknown:"Sem dados",excellent:"Excelente",good:"Boa",warning:"Atenção",poor:"Ruim",critical:"Crítica"};
 function MediaQuality({media,page,setPage,search,setSearch,type,setType,quality,setQuality}:{media:DiagnosticsSnapshot["media"];page:number;setPage:(v:number)=>void;search:string;setSearch:(v:string)=>void;type:string;setType:(v:string)=>void;quality:string;setQuality:(v:string)=>void}) {
@@ -62,9 +65,18 @@ function MediaQuality({media,page,setPage,search,setSearch,type,setType,quality,
   </CardContent></Card>;
 }
 function SessionRows({g,open,toggle}:{g:DiagnosticsSnapshot["media"]["sessions"][number];open:boolean;toggle:()=>void}){
- return <><tr className="border-b"><td className="p-2"><button className="text-left font-medium" onClick={toggle} aria-expanded={open}>{open?"▾":"▸"} {g.name}</button><p className="text-xs text-muted-foreground">{g.type==="conference"?"Conferência":g.type==="bridge"?"Bridge":"Linkedid"}</p></td><td>{g.channelCount}</td><td>{ms(g.rttMs)}</td><td>{qualityNames[g.quality]}{g.missing>0&&<p className="text-xs text-muted-foreground">{g.missing} sem RTT</p>}</td></tr>{open&&<tr><td colSpan={4} className="p-3 bg-muted/30">{g.channels.map(c=><details key={c.id} className="border-b py-2"><summary className="cursor-pointer">{c.endpoint} · {ms(c.rttMs)} · {qualityNames[c.quality]}</summary><p className="text-xs break-all">{c.channel} · Linkedid {c.linkedid}</p><p className="text-xs">Codec e clock RTP: não confirmados</p>{([["RX",c.rx],["TX",c.tx]] as const).map(([direction,s])=><div key={direction} className="text-xs mt-1">{direction} · {s?new Date(s.at).toLocaleTimeString("pt-BR"):"Sem relatório"}{s?.reports.map((r,i)=><p key={i}>SSRC {r.ssrc} · Perda bruta {r.fractionLostRaw??"—"} · Jitter ticks {r.jitterTimestampUnits??"—"} · Acumulada {r.cumulativeLost??"—"}</p>)}</div>)}</details>)}{g.channelCount>g.channels.length&&<p>Exibindo os primeiros {g.channels.length} participantes.</p>}</td></tr>}</>;
+ return <><tr className="border-b"><td className="p-2"><button className="text-left font-medium" onClick={toggle} aria-expanded={open}>{open?"▾":"▸"} {g.name}</button><p className="text-xs text-muted-foreground">{g.type==="conference"?"Conferência":g.type==="bridge"?"Bridge":"Linkedid"}</p></td><td>{g.channelCount}</td><td>{ms(g.rttMs)}</td><td>{qualityNames[g.quality]}{g.missing>0&&<p className="text-xs text-muted-foreground">{g.missing} sem RTT</p>}</td></tr>{open&&<tr><td colSpan={4} className="p-3 bg-muted/30">{g.channels.map(c=><details key={c.id} className="border-b py-2"><summary className="cursor-pointer">{c.endpoint} · {ms(c.rttMs)} · {qualityNames[c.quality]}</summary><p className="text-xs break-all">{c.channel} · Linkedid {c.linkedid}</p><p className="text-xs">Codec e clock RTP: {c.codec&&c.clockHz?c.codec+" / "+c.clockHz+" Hz":"não confirmados"} · Jitter {ms(c.jitterMs)} · Perda {c.lossPercent==null?"—":c.lossPercent.toFixed(2)+"%"}</p>{([["RX",c.rx],["TX",c.tx]] as const).map(([direction,s])=><div key={direction} className="text-xs mt-1">{direction} · {s?new Date(s.at).toLocaleTimeString("pt-BR"):"Sem relatório"}{s?.reports.map((r,i)=><p key={i}>SSRC {r.ssrc} · Perda bruta {r.fractionLostRaw??"—"} · Jitter ticks {r.jitterTimestampUnits??"—"} · Acumulada {r.cumulativeLost??"—"}</p>)}</div>)}</details>)}{g.channelCount>g.channels.length&&<p>Exibindo os primeiros {g.channels.length} participantes.</p>}</td></tr>}</>;
+}
+function SimulationPanel(){
+ const [count,setCount]=useState(300),[conferences,setConferences]=useState(true),[problems,setProblems]=useState(true);
+ const [page,setPage]=useState(1),[search,setSearch]=useState(""),[type,setType]=useState("all"),[quality,setQuality]=useState("all");
+ const fetch=useServerFn(getDiagnosticSimulation);
+ const query=useQuery({queryKey:["diagnostics-simulation",count,conferences,problems,page,search,type,quality],queryFn:()=>fetch({data:{count,conferences,problems,page,search,type,quality}}),retry:false});
+ return <div className="space-y-3 border-2 border-amber-500 rounded-lg p-3"><p className="font-bold text-amber-600">SIMULAÇÃO DEV — dados fictícios, não são chamadas reais</p><div className="flex flex-wrap gap-3 items-center"><select className="border rounded p-2 bg-background" value={count} onChange={e=>{setCount(Number(e.target.value));setPage(1);}}>{[50,300,500,1000,2000].map(n=><option key={n} value={n}>{n} canais</option>)}</select><label><input type="checkbox" checked={conferences} onChange={e=>{setConferences(e.target.checked);setPage(1);}}/> Conferências</label><label><input type="checkbox" checked={problems} onChange={e=>{setProblems(e.target.checked);setPage(1);}}/> Problemas de qualidade</label></div>
+ {query.isError&&<p role="alert">Simulação indisponível.</p>}{query.isFetching&&<p>Gerando cenário…</p>}{query.data&&<><LatencyHistory history={query.data.history}/><MediaQuality media={query.data.media} {...{page,setPage,search,setSearch,type,setType,quality,setQuality}}/></>}</div>;
 }
 function DiagnosticsPage() {
+ const [simulation,setSimulation]=useState(false);
   const [page,setPage]=useState(1),[search,setSearch]=useState(""),[type,setType]=useState("all"),[quality,setQuality]=useState("all");
   const fetch = useServerFn(getDiagnostics);
   const query = useQuery({ queryKey: ["admin-diagnostics",page,search,type,quality], queryFn: () => fetch({data:{page,search,type,quality}}), refetchInterval: 15000, retry: false });
@@ -89,6 +101,8 @@ function DiagnosticsPage() {
       </div>
       {query.isLoading && <p className="text-muted-foreground">Coletando métricas…</p>}
       {stale && <p role="alert" className="text-destructive">Falha ao atualizar. {d ? "Exibindo última amostra, não dados em tempo real." : "Diagnóstico indisponível."}</p>}
+      {d?.simulationEnabled&&<Button variant="outline" onClick={()=>setSimulation(v=>!v)}>{simulation?"Fechar simulador DEV":"Abrir simulador DEV"}</Button>}
+      {simulation&&d?.simulationEnabled&&<SimulationPanel/>}
       {d && <>
         <p className="text-xs text-muted-foreground">Host do agente: {d.system.hostname} · Última coleta: {new Date(d.sampledAt).toLocaleString("pt-BR")}</p>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
