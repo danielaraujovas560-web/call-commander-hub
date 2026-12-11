@@ -28,4 +28,5 @@ router.post("/admin/diagnostics/alerts/:id/ack", (req,res,next)=>{
  if(!monitor.acknowledge(id,req.userId))return res.status(404).json({error:"Incidente ativo não encontrado."});
  res.json({ok:true,persistence:monitor.snapshot().persistence});
 });
+router.get("/admin/diagnostics/alert-simulation",(req,res,next)=>{if(req.authType!=="user"||!req.userId)return res.status(403).json({error:"Acesso negado."});next();},requireAdmin,(req,res)=>{res.set("Cache-Control","no-store");if(!enabled())return res.status(403).json({error:"Simulação desativada."});try{res.json(require("../services/diagnostics/alert-simulation").runScenario());}catch{res.status(503).json({error:"Simulação indisponível."});}});
 module.exports = router;

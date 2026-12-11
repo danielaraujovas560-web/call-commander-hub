@@ -8,7 +8,7 @@ import { AccessDeniedError, AccessDeniedBoundary } from "@/components/access-den
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { getDiagnostics, getDiagnosticSimulation, acknowledgeDiagnosticAlert, type DiagnosticsSnapshot, type AlertsSnapshot } from "@/lib/diagnostics.functions";
+import { getDiagnostics, getDiagnosticSimulation, acknowledgeDiagnosticAlert, simulateDiagnosticAlerts, type DiagnosticsSnapshot, type AlertsSnapshot } from "@/lib/diagnostics.functions";
 
 export const Route = createFileRoute("/_authenticated/admin/diagnosticos")({
   head: () => ({ meta: [{ title: "Central de Diagnóstico — Painel PABX" }] }),
@@ -56,7 +56,7 @@ function MediaQuality({media,page,setPage,search,setSearch,type,setType,quality,
   if(!media)return null;
   const s=media.summary;
   return <Card><CardHeader><CardTitle className="text-base">Qualidade de mídia</CardTitle></CardHeader><CardContent className="space-y-4">
-    <div className="grid grid-cols-2 md:grid-cols-4 gap-2">{[["Canais PJSIP",s.channels],["Sessões",s.sessions],["Conferências identificadas",s.conferences],["RTT médio",ms(s.averageRtt)]].map(([label,value])=><div key={label} className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="text-xl font-semibold">{value}</p></div>)}</div>
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-2">{[["Canais PJSIP",s.channels],["Sessões",s.sessions],["Conferências identificadas",s.conferences],["RTT médio",ms(s.averageRtt)]].map(([label,value])=><div key={label} className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{label}</p><p className={"text-xl font-semibold "+(label.startsWith("Críticos")?"text-red-600":label.startsWith("Atenção")?"text-amber-600":label==="Resolvidos"?"text-emerald-600":"")}>{value}</p></div>)}</div>
     <div className="flex flex-wrap gap-2">{Object.entries(s.counts).map(([q,n])=><button key={q} aria-pressed={quality===q} onClick={()=>{setQuality(quality===q?"all":q);setPage(1);}} className={"rounded-full border px-2 py-1 text-xs "+qualityColors[q as keyof typeof qualityColors]+(quality===q?" ring-2 ring-current":"")}>{qualityNames[q as keyof typeof qualityNames]}: {n}</button>)}</div>
     <p className="text-xs text-muted-foreground">Classificação pela pior métrica disponível (RTT, perda ou jitter). {s.partial} canais sem métricas completas. {!s.topologyAvailable&&"Topologia ARI indisponível; agrupamento parcial."}</p>
     <div className="flex flex-wrap gap-2"><input className="border rounded px-3 py-2 bg-background flex-1" placeholder="Buscar ramal, tronco ou sala" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/><select className="border rounded bg-background p-2" value={type} onChange={e=>{setType(e.target.value);setPage(1);}}>{[["all","Todos"],["call","Linkedid"],["bridge","Bridge"],["conference","Conferência"],["trunk","Tronco"],["extension","Ramal"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select><select className="border rounded bg-background p-2" value={quality} onChange={e=>{setQuality(e.target.value);setPage(1);}}><option value="all">Todas as qualidades</option>{Object.entries(qualityNames).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></div>
@@ -138,6 +138,7 @@ function InfrastructurePanel({data,total}:{data:NonNullable<DiagnosticsSnapshot[
  <h3 className="font-medium">Taskprocessors do Asterisk</h3>{data.taskprocessors?<><p className="text-sm">{data.taskprocessors.count} processadores · {data.taskprocessors.queued} pendentes · pico {data.taskprocessors.peak} · {data.taskprocessors.over} no limite superior</p><p className="text-xs text-muted-foreground">Última coleta AMI: {data.taskprocessors.sampledAt?new Date(data.taskprocessors.sampledAt).toLocaleString("pt-BR"):"—"} · Pico histórico informado pelo Asterisk</p>{chart(["queued"],taskHistory)}<details><summary className="cursor-pointer text-sm">Detalhes ({data.taskprocessors.rows.length} de {data.taskprocessors.count} filas)</summary><input className="border rounded bg-background p-2 my-2" placeholder="Pesquisar processador" aria-label="Pesquisar processador" value={taskSearch} onChange={e=>{setTaskSearch(e.target.value);setTaskPage(1);}}/><div className="overflow-x-auto"><table className="w-full text-xs text-left"><thead><tr>{["Processador","Processadas","Pendentes","Pico","Limite superior","Saturação atual"].map(l=><th key={l} className="p-2">{l}</th>)}</tr></thead><tbody>{filtered.slice((currentPage-1)*20,currentPage*20).map(r=><tr key={r.name} className="border-t"><td className="p-2">{r.name}</td><td>{r.processed}</td><td>{r.queued}</td><td>{r.peak}</td><td>{r.high}</td><td>{r.high>0?<Meter value={100*r.queued/r.high}/>: "—"}</td></tr>)}</tbody></table></div><div className="flex items-center gap-3 mt-2"><Button variant="outline" disabled={currentPage<=1} onClick={()=>setTaskPage(currentPage-1)}>Anterior</Button><span className="text-xs">{currentPage} / {pages} · {filtered.length} filas</span><Button variant="outline" disabled={currentPage>=pages} onClick={()=>setTaskPage(currentPage+1)}>Próxima</Button></div></details></>:<p className="text-sm text-muted-foreground">Consulta AMI indisponível.</p>}
  </CardContent></Card>;
 }
+function AlertScenario(){const run=useServerFn(simulateDiagnosticAlerts);const q=useQuery({queryKey:["alert-scenario"],queryFn:()=>run(),enabled:false,retry:false});return <Card><CardHeader><CardTitle>Simulador de incidentes DEV</CardTitle></CardHeader><CardContent className="space-y-2"><p className="text-sm">Cenário sintético, SQLite em memória, sem notificações reais.</p><Button disabled={q.isFetching} onClick={()=>q.refetch()}>Executar ciclo completo</Button>{q.isError&&<p role="alert">Falha na simulação.</p>}{q.data?.steps.map(s=><div key={s.label} className="border rounded p-2"><strong>{s.label}</strong>{[...s.active,...s.history].map(x=><p key={x.id}>{x.label} · {x.severity==="critical"?"Crítico":"Atenção"} · {x.resolvedAt?"Resolvido":"Ativo"} · {x.acknowledgedAt?"Reconhecido":"Não reconhecido"}</p>)}</div>)}</CardContent></Card>;}
 function AlertsPanel({data,stale,refresh}:{data:AlertsSnapshot;stale:boolean;refresh:()=>void}){
  const [severity,setSeverity]=useState("all"),[status,setStatus]=useState("active"),[search,setSearch]=useState(""),[period,setPeriod]=useState("all"),[page,setPage]=useState(1),[busy,setBusy]=useState<number|null>(null),[error,setError]=useState("");
  const ack=useServerFn(acknowledgeDiagnosticAlert);
@@ -147,6 +148,7 @@ function AlertsPanel({data,stale,refresh}:{data:AlertsSnapshot;stale:boolean;ref
  const acknowledge=async(id:number)=>{setBusy(id);setError("");try{const result=await ack({data:{id}});if(result.persistence!=="online")setError("Reconhecido em memória; persistência indisponível.");refresh();}catch{setError("Não foi possível reconhecer o incidente.");}finally{setBusy(null);}};
  return <Card><CardHeader><CardTitle className="text-base">Central de alertas</CardTitle></CardHeader><CardContent className="space-y-3">
  <p className="text-sm">{!data.enabled?"Monitoramento desativado":stale||data.lastErrorAt||!data.sampledAt||Date.now()-data.sampledAt>120000?"Monitoramento sem amostra recente":"Monitoramento ativo em segundo plano"} · SQLite: {data.persistence==="online"?"Disponível":data.persistence==="inactive"?"Inativo":"Indisponível"} </p>
+ {data.notifications&&<p className="text-xs text-muted-foreground">Notificações: {data.notifications.enabled?data.notifications.channels.join(", ")||"Sem destino válido":"Desativadas"} · enviadas {data.notifications.sent} · falhas {data.notifications.failed} · descartadas {data.notifications.dropped}</p>}
  {data.sampledAt&&<p className="text-xs text-muted-foreground">Última análise: {date(data.sampledAt)} · Histórico de até 200 incidentes resolvidos / 30 dias.</p>}
  <div className="grid grid-cols-2 md:grid-cols-4 gap-2">{[["Ativos",data.activeCount],["Críticos (exibidos)",data.active.filter(r=>r.severity==="critical").length],["Atenção (exibidos)",data.active.filter(r=>r.severity==="warning").length],["Resolvidos",data.history.length]].map(([label,value])=><div key={label} className="rounded border p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="text-xl font-semibold">{value}</p></div>)}</div>
  {data.activeCount>data.active.length&&<p>Exibindo apenas os primeiros {data.active.length} incidentes ativos.</p>}
@@ -183,9 +185,16 @@ function DiagnosticsPage() {
       {query.isLoading && <p className="text-muted-foreground">Coletando métricas…</p>}
       {stale && <p role="alert" className="text-destructive">Falha ao atualizar. {d ? "Exibindo última amostra, não dados em tempo real." : "Diagnóstico indisponível."}</p>}
       {d?.simulationEnabled&&<Button variant="outline" onClick={()=>setSimulation(v=>!v)}>{simulation?"Fechar simulador DEV":"Abrir simulador DEV"}</Button>}
-      {simulation&&d?.simulationEnabled&&<SimulationPanel/>}
+      {simulation&&d?.simulationEnabled&&<><AlertScenario/><SimulationPanel/></>}
       {d && <>
         {d.alerts&&<AlertsPanel data={d.alerts} stale={stale} refresh={()=>{void query.refetch();}}/>}
+        <Card><CardHeader><CardTitle className="text-base">Alertas da amostra</CardTitle></CardHeader><CardContent className="space-y-2 text-sm">
+          {d.asterisk.status !== "online" && <p className="text-destructive">Sem resposta válida do AMI. Verifique conexão e permissões.</p>}
+          {d.database.status !== "online" && <p className="text-destructive">Consulta de teste ao banco indisponível.</p>}
+          {d.system.cpuPercent != null && d.system.cpuPercent >= 90 && <p>CPU acima de 90% nesta amostra.</p>}
+          {d.system.disk && d.system.disk.totalBytes > 0 && d.system.disk.availableBytes / d.system.disk.totalBytes < 0.1 && <p>Menos de 10% de espaço disponível em /.</p>}
+          {d.ari.status!=="online"&&<p className="text-destructive">ARI REST indisponível.</p>}{d.ari.websocketStatus!=="online"&&<p>WebSocket ARI não confirmado.</p>}{d.media?.summary.counts.critical>0&&<p className="text-destructive">{d.media.summary.counts.critical} canais com qualidade crítica.</p>}{d.trunks.rows.some(t=>t.contacts.some(c=>c.status==="Unreachable"))&&<p className="text-destructive">Há contatos SIP indisponíveis.</p>}<p className="text-xs text-muted-foreground">Alertas pontuais; ausência de alerta não confirma qualidade completa.</p>
+        </CardContent></Card>
         <p className="text-xs text-muted-foreground">Host do agente: {d.system.hostname} · Última coleta: {new Date(d.sampledAt).toLocaleString("pt-BR")}</p>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {cards.map(c => <Card key={c.label}><CardHeader className="pb-2"><CardTitle className="text-sm font-medium">{c.label}</CardTitle></CardHeader><CardContent><p className="text-2xl font-bold">{c.value}</p><p className="text-xs text-muted-foreground">{c.detail}</p><Meter value={c.label==="CPU do host"?d.system.cpuPercent:c.label==="Memória do host"&&d.system.memoryTotalBytes>0?100*(1-d.system.memoryFreeBytes/d.system.memoryTotalBytes):c.label==="Disco /"&&d.system.disk&&d.system.disk.totalBytes>0?100*(1-d.system.disk.availableBytes/d.system.disk.totalBytes):null}/></CardContent></Card>)}
@@ -204,13 +213,7 @@ function DiagnosticsPage() {
         <TrunkMonitorPanel trunks={d.trunks} stale={stale}/>
         <LatencyHistory history={d.history}/>
         <MediaQuality media={d.media} {...{page,setPage,search,setSearch,type,setType,quality,setQuality}}/>
-        <Card><CardHeader><CardTitle className="text-base">Alertas da amostra</CardTitle></CardHeader><CardContent className="space-y-2 text-sm">
-          {d.asterisk.status !== "online" && <p className="text-destructive">Sem resposta válida do AMI. Verifique conexão e permissões.</p>}
-          {d.database.status !== "online" && <p className="text-destructive">Consulta de teste ao banco indisponível.</p>}
-          {d.system.cpuPercent != null && d.system.cpuPercent >= 90 && <p>CPU acima de 90% nesta amostra.</p>}
-          {d.system.disk && d.system.disk.totalBytes > 0 && d.system.disk.availableBytes / d.system.disk.totalBytes < 0.1 && <p>Menos de 10% de espaço disponível em /.</p>}
-          {d.ari.status!=="online"&&<p className="text-destructive">ARI REST indisponível.</p>}{d.ari.websocketStatus!=="online"&&<p>WebSocket ARI não confirmado.</p>}{d.media?.summary.counts.critical>0&&<p className="text-destructive">{d.media.summary.counts.critical} canais com qualidade crítica.</p>}{d.trunks.rows.some(t=>t.contacts.some(c=>c.status==="Unreachable"))&&<p className="text-destructive">Há contatos SIP indisponíveis.</p>}<p className="text-xs text-muted-foreground">Alertas pontuais; ausência de alerta não confirma qualidade completa.</p>
-        </CardContent></Card>
+
       </>}
     </div>
   );

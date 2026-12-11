@@ -59,10 +59,10 @@ function createEngine({confirm=3,maxKeys=10000,maxHistory=200,maxGap=120000,rete
  function acknowledge(id,user,now=Date.now()){const incident=[...states.values()].map(s=>s.incident).find(x=>x?.id===id);if(!incident)return false;if(!incident.acknowledgedAt){incident.acknowledgedAt=now;incident.acknowledgedBy=String(user);}return true;}
  return {ingest,snapshot,exportState,restore,acknowledge};
 }
-function createMonitor(collect,{interval=30000,engine=createEngine(),storeFactory=null}={}){
+function createMonitor(collect,{interval=30000,engine=createEngine(),storeFactory=null,notifier=null}={}){
  let timer=null,running=false,enabled=false,lastErrorAt=null,store=null,persistenceError=false;
  function persist(){if(!storeFactory)return;try{if(!store)throw Error("storage unavailable");store.save(engine.exportState());persistenceError=false;}catch{persistenceError=true;}}
- async function tick(){if(running||!enabled)return;running=true;try{engine.ingest(observations(await collect()));persist();lastErrorAt=null;}catch{lastErrorAt=Date.now();}finally{running=false;if(enabled){timer=setTimeout(tick,interval);timer.unref?.();}}}
- return {start(){if(enabled)return;enabled=true;if(storeFactory&&!store){try{store=storeFactory();engine.restore(store.load());}catch{persistenceError=true;}}timer=setTimeout(tick,interval);timer.unref?.();},stop(){enabled=false;clearTimeout(timer);},acknowledge(id,user){if(!enabled||!engine.acknowledge(id,user))return false;persist();return true;},snapshot(){return {enabled,lastErrorAt,persistence:storeFactory?(persistenceError?"unavailable":store?"online":"inactive"):"memory",...engine.snapshot()};}};
+ async function tick(){if(running||!enabled)return;running=true;try{const rows=observations(await collect());const before=notifier?structuredClone(engine.exportState()):null;engine.ingest(rows);persist();if(notifier)notifier.publish(require("./alert-notifications").transitions(before,engine.exportState()));lastErrorAt=null;}catch{lastErrorAt=Date.now();}finally{running=false;if(enabled){timer=setTimeout(tick,interval);timer.unref?.();}}}
+ return {start(){if(enabled)return;enabled=true;if(storeFactory&&!store){try{store=storeFactory();engine.restore(store.load());}catch{persistenceError=true;}}timer=setTimeout(tick,interval);timer.unref?.();},stop(){enabled=false;clearTimeout(timer);},acknowledge(id,user){if(!enabled||!engine.acknowledge(id,user))return false;persist();return true;},snapshot(){return {enabled,lastErrorAt,notifications:notifier?.snapshot(),persistence:storeFactory?(persistenceError?"unavailable":store?"online":"inactive"):"memory",...engine.snapshot()};}};
 }
 module.exports={observations,createEngine,createMonitor};

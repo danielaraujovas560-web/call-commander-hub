@@ -101,5 +101,5 @@ async function getPage(query){
   const {media,...snapshot}=await getSnapshot();
   return {...snapshot,alerts:alertMonitor.snapshot(),media:pageMedia(media,query)};
 }
-const alertMonitor=require("./alerts").createMonitor(getSnapshot,{storeFactory:()=>{const {openStore,defaultPath}=require("./alert-store");return openStore(defaultPath());}});
+const alertMonitor=require("./alerts").createMonitor(getSnapshot,{notifier:require("./alert-notifications").createNotifier(),storeFactory:()=>{const {openStore,defaultPath}=require("./alert-store");return openStore(defaultPath());}});
 module.exports = { getSnapshot,getPage,alertMonitor };
