@@ -28,16 +28,16 @@ function aggregate(rows,topology,trunks){
     const g=groups.get(key)||{id:key,type:conference?"conference":b?"bridge":"call",name:b?.name||"",channels:[],quality:"unknown",rttMs:null,lossPercent:null};
     const rtt=r.tx?.rttMs>0?r.tx.rttMs:null;
     // Asterisk event encoding must be confirmed on the deployed build before conversion.
-    const loss=null,jitter=null;
+    const loss=r.syntheticMetrics?.lossPercent??null,jitter=r.syntheticMetrics?.jitterMs??null;
     const q=quality(rtt,loss,jitter);
     const ep=endpoint(r.channel);
-    const channel={...r,endpoint:ep,kind:trunkSet.has(ep)?"trunk":"extension",rttMs:rtt,lossPercent:loss,jitterMs:jitter,codec:null,clockHz:null,quality:q};
+    const channel={...r,endpoint:ep,kind:trunkSet.has(ep)?"trunk":"extension",rttMs:rtt,lossPercent:loss,jitterMs:jitter,codec:r.syntheticMetrics?.codec??null,clockHz:r.syntheticMetrics?.clockHz??null,quality:q};
     g.channels.push(channel);g.rttMs=max([g.rttMs,rtt]);g.lossPercent=max([g.lossPercent,loss]);
     if(rank(q)>rank(g.quality))g.quality=q;
-    counts[q]++;if(rtt!==null){sum+=rtt;n++;}if(loss===null||jitter===null)partial++;
+    counts[q]++;if(rtt!==null){sum+=rtt;n++;}if(rtt===null||loss===null||jitter===null)partial++;
     groups.set(key,g);
   }
-  const sessions=[...groups.values()].map(g=>({...g,name:g.name||g.channels.slice(0,2).map(c=>c.endpoint).join(" ↔ "),missing:g.channels.filter(c=>c.quality==="unknown").length})).sort((a,b)=>rank(b.quality)-rank(a.quality)||b.missing-a.missing||a.id.localeCompare(b.id));
+  const sessions=[...groups.values()].map(g=>({...g,name:g.name||g.channels.slice(0,2).map(c=>c.endpoint).join(" ↔ "),missing:g.channels.filter(c=>c.quality==="unknown").length})).sort((a,b)=>rank(b.quality)-rank(a.quality)||(b.rttMs??-1)-(a.rttMs??-1)||(b.lossPercent??-1)-(a.lossPercent??-1)||b.missing-a.missing||a.id.localeCompare(b.id));
   return {sessions,summary:{channels:all.size,counts,partial,averageRtt:n?sum/n:null,conferences:sessions.filter(s=>s.type==="conference").length,sessions:sessions.length,topologyAvailable:!!topology}};
 }
 function pageMedia(media,query={}){
