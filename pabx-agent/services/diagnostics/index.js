@@ -12,6 +12,7 @@ const {collectStatus}=require("./media-status");
 const {aggregate,pageMedia}=require("./media");
 const trackTrunks=require("./trunk-history").createTracker();
 const {collectInfrastructure}=require("./infrastructure");
+const collectDatabase = require("./database").createCollector(pool,amiCommand);
 const TTL = 15000;
 const history = [];
 let cached = null;
@@ -68,10 +69,10 @@ async function collect() {
   previousCpu = now;
   const total = os.totalmem();
   const free = os.freemem();
-  const [db, pbx, disk, amiLatencyMs, ari, trunkData, statusRows, infrastructure] = await Promise.all([
+  const [db, pbx, disk, amiLatencyMs, ari, trunkData, statusRows, infrastructure, databaseDetails] = await Promise.all([
     database(), asterisk(),
     fs.statfs("/").then(s => ({ totalBytes: s.blocks * s.bsize, availableBytes: s.bavail * s.bsize })).catch(() => null),
-    ping(), collectAri(), trunks(), collectStatus(), collectInfrastructure(amiCommand).catch(()=>null),
+    ping(), collectAri(), trunks(), collectStatus(), collectInfrastructure(amiCommand).catch(()=>null), collectDatabase().catch(()=>null),
   ]);
   const {topology,...ariPublic}=ari;
   const passive=new Map(rtp.snapshot().map(r=>[r.id,r]));
@@ -80,7 +81,7 @@ async function collect() {
   return { sampledAt: new Date().toISOString(), agent: { status: "online", uptimeSeconds: Math.floor(process.uptime()) },
     system: { hostname: os.hostname(), cpuPercent, logicalCpus: os.cpus().length, memoryTotalBytes: total,
       memoryFreeBytes: free, uptimeSeconds: Math.floor(os.uptime()), disk },
-    infrastructure, database: db, asterisk: pbx, amiLatencyMs, ari:ariPublic, trunks: trackTrunks(trunkData,statusRows??topology?.channels.filter(c=>String(c.name).startsWith("PJSIP/"))??null), media };
+    infrastructure, databaseDetails, database: db, asterisk: pbx, amiLatencyMs, ari:ariPublic, trunks: trackTrunks(trunkData,statusRows??topology?.channels.filter(c=>String(c.name).startsWith("PJSIP/"))??null), media };
 }
 
 async function getSnapshot() {

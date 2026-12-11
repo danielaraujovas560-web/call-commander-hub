@@ -1,0 +1,6 @@
+const test=require("node:test"),assert=require("node:assert/strict");
+const {parseStatus,parseOdbc,rate,numeric,createCollector}=require("./database");
+test("status preserves zero and missing",()=>{const s=parseStatus([{Variable_name:"Threads_running",Value:"0"}]);assert.equal(s.Threads_running,0);assert.equal(s.Questions,null);assert.equal(numeric(""),null);});
+test("rate rejects counter reset and restart",()=>{const a={at:1000,Questions:100,Uptime:10};assert.equal(rate(a,{at:3000,Questions:120,Uptime:12}),10);assert.equal(rate(a,{at:3000,Questions:1,Uptime:12}),null);assert.equal(rate(a,{at:3000,Questions:120,Uptime:1}),null);});
+test("ODBC parser exposes only allowed fields",()=>{assert.deepEqual(parseOdbc("ODBC DSN Settings\n Name: asterisk\n DSN: asterisk\n Number of active connections: 1 (out of 5)\n Password: secret"),[{name:"asterisk",dsn:"asterisk",active:1,limit:5,connected:null}]);assert.equal(parseOdbc("Permission denied"),null);});
+test("collector caches and tolerates unavailable metrics",async()=>{let calls=0;const c=createCollector({query:async()=>{calls++;throw Error("denied");}},async()=>({output:"Permission denied"}));const a=await c(),b=await c();assert.equal(a.status,null);assert.equal(a.odbc,null);assert.equal(a,b);assert.equal(calls,3);});
