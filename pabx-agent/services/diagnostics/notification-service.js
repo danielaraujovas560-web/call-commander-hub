@@ -40,7 +40,7 @@ function createService({filename=path.join(path.dirname(defaultPath()),"notifica
  function settings(){init();return safeConfig(structuredClone(config));}
  async function refresh(){init();const loaded=await repository.load();const next=defaults();if(loaded.details){const details=loaded.details;for(const key of ["notificationsEnabled","minSeverity","events","webhook","telegram","baileys"])if(details[key]!==undefined)next[key]=details[key];}if(loaded.monitorEnabled!==null)next.monitorEnabled=loaded.monitorEnabled;
  const changed=config.monitorEnabled!==next.monitorEnabled;config=next;if(changed)onMonitorChange(config.monitorEnabled);return settings();}
- async function save(input){init();const next=validate(config,input);await repository.save(next);const changed=config.monitorEnabled!==next.monitorEnabled;config=next;if(!next.notificationsEnabled)db.prepare("UPDATE deliveries SET state='cancelled' WHERE state='pending'").run();if(changed)onMonitorChange(next.monitorEnabled);return settings();}
+ async function save(input,onAudit){init();const previous=config;const next=validate(config,input);await repository.save(next);if(onAudit){try{onAudit(require("../audit-snapshots").notificationDiff(previous,next));}catch{}}const changed=config.monitorEnabled!==next.monitorEnabled;config=next;if(!next.notificationsEnabled)db.prepare("UPDATE deliveries SET state='cancelled' WHERE state='pending'").run();if(changed)onMonitorChange(next.monitorEnabled);return settings();}
  function baileyState(){init();return baileys.state();}
  async function connect(){init();return baileys.connect();}
  async function disconnect(){init();return baileys.disconnect();}

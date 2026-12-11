@@ -4,8 +4,11 @@ const pool = require("../config/db");
 const { randomBytes, createHash } = require("crypto");
 const { WSS_URL, SIP_PORT } = process.env;
 const { gerarTokenRamal } = require("../utils/ramal-jwt");
+const audit=require("../services/admin-audit-instance");
+function track(res,action){const identity={};res.once("finish",()=>{void audit.record({action,resourceId:identity.resourceId,tenantId:identity.tenantId,status:res.statusCode}).catch(()=>{});});return identity;}
 
 router.post("/ramal-auth/login", async (req, res) => {
+  const auditIdentity=track(res,"softphone.login");
   const { endpoint_id, senha } = req.body || {};
   if (!endpoint_id || !senha)
     return res.status(400).json({ error: "endpoint_id e senha obrigatórios" });
@@ -18,6 +21,7 @@ router.post("/ramal-auth/login", async (req, res) => {
       return res.status(401).json({ error: "Ramal ou senha inválidos" });
     }
     const r = rows[0];
+    auditIdentity.resourceId=String(r.endpoint_id);auditIdentity.tenantId=Number(r.tenant_id);
 
     const token = gerarTokenRamal(r);
 
@@ -52,6 +56,7 @@ router.post("/ramal-auth/login", async (req, res) => {
 });
 
 router.post("/ramal-auth/refresh", async (req, res) => {
+  const auditIdentity=track(res,"softphone.refresh");
   const { refreshToken } = req.body || {};
 
   if (!refreshToken) return res.status(401).json({ error: "refreshToken obrigatório" });
@@ -107,6 +112,7 @@ router.post("/ramal-auth/refresh", async (req, res) => {
     if (!ramais.length) return res.status(401).json({ error: "ramal não encontrado" });
 
     const r = ramais[0];
+    auditIdentity.resourceId=String(r.endpoint_id);auditIdentity.tenantId=Number(r.tenant_id);
 
     // Gera novo JWT de acesso
     const token = gerarTokenRamal(r);
@@ -162,6 +168,7 @@ router.post("/ramal-auth/refresh", async (req, res) => {
 });
 
 router.post("/ramal-auth/logout", async (req, res) => {
+  const auditIdentity=track(res,"softphone.logout");
   const { refreshToken } = req.body || {};
 
   if (!refreshToken) {
@@ -171,6 +178,7 @@ router.post("/ramal-auth/logout", async (req, res) => {
   try {
     const refreshTokenHash = createHash("sha256").update(refreshToken).digest("hex");
 
+    try{const [rows]=await pool.query({sql:"SELECT tenant_id,endpoint_id FROM ramal_sessions WHERE refresh_token_hash=? AND revoked_at IS NULL LIMIT 1",timeout:1500},[refreshTokenHash]);if(rows.length){auditIdentity.resourceId=String(rows[0].endpoint_id);auditIdentity.tenantId=Number(rows[0].tenant_id);}}catch{}
     await pool.query(
       `
         UPDATE ramal_sessions

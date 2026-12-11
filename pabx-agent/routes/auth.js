@@ -35,6 +35,12 @@ router.post("/auth/login", async (req, res) => {
   }
 });
 
+router.post("/auth/logout",requireJwt,(req,res)=>{
+ if(req.authType!=="user"||!req.userId)return res.status(403).json({error:"Acesso negado."});
+ res.once("finish",()=>{void audit.record({action:"auth.logout",actorId:req.userId,actorRole:req.role,status:res.statusCode}).catch(()=>{});});
+ res.json({ok:true});
+});
+
 router.get("/auth/me", requireJwt, async (req, res) => {
   try {
     const [rows] = await pool.query("SELECT id, nome, email FROM profiles WHERE id = ?", [

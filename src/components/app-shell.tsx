@@ -34,6 +34,7 @@ import {
 } from "lucide-react";
 
 import { setStoredToken } from "@/lib/auth/attach-auth";
+import { logoutAudit } from "@/lib/auth/login.functions";
 import { Button } from "@/components/ui/button";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { Badge } from "@/components/ui/badge";
@@ -80,7 +81,9 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Se o caminho começar com /cliente, exibe a Sidebar do Cliente
   const isClienteRoute = pathname === "/cliente" || pathname.startsWith("/cliente/");
 
+  const recordLogout=useServerFn(logoutAudit);
   async function handleLogout() {
+    try{await Promise.race([recordLogout(),new Promise(resolve=>setTimeout(resolve,2500))]);}catch{}
     await queryClient.cancelQueries();
     queryClient.clear();
     setStoredToken(null);
