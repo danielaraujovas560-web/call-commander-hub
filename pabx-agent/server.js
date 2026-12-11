@@ -230,7 +230,7 @@ app.use((err, _req, res, _next) => {
 
 const server = app.listen(Number(PORT), () => {
   console.log(`[pabx-agent] ouvindo em http://127.0.0.1:${PORT}`);
-  if(process.env.DIAGNOSTICS_ALERTS==="true" || (process.env.DIAGNOSTICS_ALERTS!=="false" && process.env.DIAGNOSTICS_SIMULATION==="true")) require("./services/diagnostics").alertMonitor.start();
+  try { const diag=require("./services/diagnostics"); diag.notificationService.start(); if(diag.notificationService.settings().monitorEnabled)diag.alertMonitor.start(); } catch(e) { console.error("[Diagnostics] Inicialização indisponível:",e.message); }
 });
 
 iniciarConfbridgeMonitor({
