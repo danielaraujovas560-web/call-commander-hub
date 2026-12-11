@@ -6,6 +6,8 @@ import {BellRing,Send,Webhook,MessageCircle,ChevronDown,Settings2} from "lucide-
 import {ToggleAtivoBadge} from "@/components/toggle-ativo-badge";
 import {Card,CardHeader,CardTitle,CardContent} from "@/components/ui/card";
 import {Button} from "@/components/ui/button";
+import {Select,SelectTrigger,SelectValue,SelectContent,SelectItem} from "@/components/ui/select";
+import {Checkbox} from "@/components/ui/checkbox";
 import {getDiagnosticNotificationSettings,saveDiagnosticNotificationSettings,testDiagnosticNotification,connectDiagnosticBaileys,disconnectDiagnosticBaileys,type NotificationSettings,type NotificationUpdate} from "@/lib/diagnostic-notifications.functions";
 export function DiagnosticNotificationSettings(){
  const qc=useQueryClient(),get=useServerFn(getDiagnosticNotificationSettings),save=useServerFn(saveDiagnosticNotificationSettings),test=useServerFn(testDiagnosticNotification),connect=useServerFn(connectDiagnosticBaileys),disconnect=useServerFn(disconnectDiagnosticBaileys);
@@ -35,14 +37,35 @@ export function DiagnosticNotificationSettings(){
  <Card className="shadow-sm"><CardContent className="divide-y p-4">
   <div className="flex items-center justify-between gap-4 pb-4"><div className="min-w-0"><p className="text-sm font-medium">Monitoramento de incidentes</p><p className="mt-1 text-xs text-muted-foreground">Acompanha as métricas e registra incidentes confirmados.</p></div><div className="shrink-0">{toggle(form.monitorEnabled,v=>update("monitorEnabled",v))}</div></div>
   <div className="flex items-center justify-between gap-4 py-4 last:pb-0"><div className="min-w-0"><p className="text-sm font-medium">Notificações externas</p><p className="mt-1 text-xs text-muted-foreground">Envia notificações pelos canais configurados.</p></div><div className="shrink-0">{toggle(form.notificationsEnabled,v=>update("notificationsEnabled",v))}</div></div>
-  {form.notificationsEnabled&&<div className="grid items-start gap-4 pt-4 md:grid-cols-2"><label className="block text-sm font-medium">Gravidade mínima<select className={input} value={form.minSeverity} onChange={e=>update("minSeverity",e.target.value as "warning"|"critical")}><option value="warning">Atenção e crítico</option><option value="critical">Somente crítico</option></select></label><fieldset className="min-w-0"><legend className="text-sm font-medium">Eventos notificados</legend><div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">{([["opened","Abertura"],["severity","Mudança de gravidade"],["resolved","Recuperação"]] as const).map(([key,label])=><label key={key} className="inline-flex cursor-pointer items-center gap-2 text-sm"><input className="h-4 w-4 accent-primary" type="checkbox" checked={form.events[key]} onChange={e=>update("events",{...form.events,[key]:e.target.checked})}/>{label}</label>)}</div></fieldset></div>}
+  {form.notificationsEnabled&&(
+   <div className="grid items-start gap-4 pt-4 lg:grid-cols-2">
+    <div className="min-w-0 space-y-2">
+     <label htmlFor="diagnostic-min-severity" className="block text-sm font-medium leading-5">Gravidade mínima</label>
+     <Select value={form.minSeverity} onValueChange={v=>update("minSeverity",v as "warning"|"critical")} disabled={pending}>
+      <SelectTrigger id="diagnostic-min-severity" className="h-10 bg-background"><SelectValue/></SelectTrigger>
+      <SelectContent><SelectItem value="warning">Atenção e crítico</SelectItem><SelectItem value="critical">Somente crítico</SelectItem></SelectContent>
+     </Select>
+    </div>
+    <div role="group" aria-labelledby="diagnostic-events-label" className="min-w-0 space-y-2">
+     <p id="diagnostic-events-label" className="text-sm font-medium leading-5">Eventos notificados</p>
+     <div className="flex min-h-10 flex-wrap items-center gap-x-5 gap-y-2 py-2">
+      {([["opened","Abertura"],["severity","Mudança de gravidade"],["resolved","Recuperação"]] as const).map(([key,label])=>(
+       <div key={key} className="flex items-center gap-2">
+        <Checkbox id={"diagnostic-event-"+key} checked={form.events[key]} disabled={pending} onCheckedChange={checked=>update("events",{...form.events,[key]:checked===true})}/>
+        <label htmlFor={"diagnostic-event-"+key} className="cursor-pointer text-sm leading-5">{label}</label>
+       </div>
+      ))}
+     </div>
+    </div>
+   </div>
+  )}
  </CardContent></Card>
  <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
   <Card className="shadow-sm"><CardHeader className="p-4"><div className="flex items-center justify-between gap-3"><div className="flex min-w-0 items-center gap-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-muted"><Webhook className="h-5 w-5"/></div><CardTitle className="text-base">Webhook personalizado</CardTitle></div>{toggle(form.webhook.enabled,v=>updateChannel("webhook","enabled",v))}</div><p className="min-h-8 text-xs text-muted-foreground">Integração HTTP com sistemas externos.</p></CardHeader><CardContent className="space-y-3 p-4 pt-0 text-sm">{expand("webhook")}{expanded==="webhook"&&<div className="space-y-3 border-t pt-3">
    <label>URL HTTPS<input className={input} type="url" name="diagnostic-webhook-endpoint" autoComplete="off" spellCheck={false} value={form.webhook.url} onChange={e=>updateChannel("webhook","url",e.target.value)} placeholder="https://..."/></label>
-   <label>Método<select className={input} value={form.webhook.method} onChange={e=>updateChannel("webhook","method",e.target.value)}><option>POST</option><option>PUT</option></select></label>
+   <div className="space-y-1"><label htmlFor="diagnostic-webhook-method">Método</label><Select value={form.webhook.method} onValueChange={v=>updateChannel("webhook","method",v)} disabled={pending}><SelectTrigger id="diagnostic-webhook-method" className="h-10 bg-background"><SelectValue/></SelectTrigger><SelectContent><SelectItem value="POST">POST</SelectItem><SelectItem value="PUT">PUT</SelectItem></SelectContent></Select></div>
    <label>Headers personalizados (JSON)<textarea className={input} rows={2} placeholder={form.webhook.headersConfigured?"Headers protegidos. Preencha para substituir.":'{"Authorization":"Bearer ..."}'} value={headers} onChange={e=>setHeaders(e.target.value)}/></label>
-   <label className="flex items-center gap-2"><input type="checkbox" checked={clearHeaders} onChange={e=>setClearHeaders(e.target.checked)}/>Limpar headers atuais</label>
+   <div className="flex items-center gap-2"><Checkbox id="diagnostic-clear-headers" checked={clearHeaders} disabled={pending} onCheckedChange={checked=>setClearHeaders(checked===true)}/><label htmlFor="diagnostic-clear-headers" className="cursor-pointer">Limpar headers atuais</label></div>
    <label>Corpo JSON ou texto com variáveis<textarea className={input} rows={3} value={form.webhook.template} onChange={e=>updateChannel("webhook","template",e.target.value)} placeholder={'{"evento":"{{event}}","incidente":"{{incident}}"}'}/></label>
    <Button variant="outline" size="sm" disabled={pending||!form.webhook.enabled} onClick={()=>action(()=>test({data:{channel:"webhook"}}),"Teste enviado ao webhook.")}><Send className="mr-2 h-3 w-3"/>Testar configuração salva</Button>
   </div>}</CardContent></Card>
