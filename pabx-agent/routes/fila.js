@@ -172,6 +172,7 @@ router.post("/filas", async (req, res) => {
 
     await conn.commit();
     await amiQueueReloadParameters(name);
+    res.locals.adminAudit={resourceId:String(name)};
     res.json({ ok: true, name });
   } catch (e) {
     await conn.rollback();
@@ -427,12 +428,9 @@ router.put("/filas/:name/ativo", async (req, res) => {
   }
 
   try {
-    const [result] = await pool.query(
-      `UPDATE filas
-          SET ativo = ?
-        WHERE name = ? AND tenant_id = ?`,
-      [ativo ? 1 : 0, name, String(tenant)],
-    );
+    const conn=await pool.getConnection();
+    let result;
+    try{await conn.beginTransaction();const [before]=await conn.query("SELECT ativo FROM filas WHERE name=? AND tenant_id=? FOR UPDATE",[name,String(tenant)]);[result]=await conn.query("UPDATE filas SET ativo=? WHERE name=? AND tenant_id=?",[ativo?1:0,name,String(tenant)]);await conn.commit();if(before.length)res.locals.adminAudit={changes:{key:"ativo",before:before[0].ativo,after:ativo}};}catch(e){await conn.rollback();throw e;}finally{conn.release();}
 
     if (result.affectedRows === 0) {
       return res.status(404).json({

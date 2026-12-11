@@ -53,6 +53,7 @@ router.post("/roteamento", async (req, res) => {
        VALUES (?, ?, ?, ?, ?, ?)`,
       [numero, validIntegracaoId, tenant, tipo, destino, descricao ?? null],
     );
+    res.locals.adminAudit={resourceId:String(numero)};
     res.json({ ok: true, numero });
   } catch (e) {
     if (e.code === "ER_DUP_ENTRY") {

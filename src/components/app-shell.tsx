@@ -26,6 +26,7 @@ import {
   MapPin,
   Clock,
   ClipboardCheck,
+  ClipboardList,
   UsersRound,
   Settings,
   Brain,
@@ -67,6 +68,7 @@ const adminNav: NavItem[] = [
   { to: "/admin/servidor", label: "Servidor", icon: Server },
   { to: "/admin/diagnosticos", label: "Diagnóstico", icon: Activity },
   { to: "/admin/siptrace", label: "SIP Trace", icon: Activity },
+  { to: "/admin/auditoria", label: "Auditoria", icon: ClipboardList },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {

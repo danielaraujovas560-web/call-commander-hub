@@ -207,6 +207,7 @@ router.post("/ramais", async (req, res) => {
 
     await conn.commit();
     amiPjsipReload();
+    res.locals.adminAudit={resourceId:String(endpointId)};
     res.json({
       ramal: {
         ramal,

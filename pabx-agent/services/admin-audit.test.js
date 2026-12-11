@@ -18,3 +18,19 @@ test("DEV table isolated, prepared insert and bounded query",async()=>{
  const result=await audit.list({limit:999,page:2,days:7,action:"auth.login"});assert.equal(result.limit,100);assert.equal(result.total,1);assert.equal(result.status.environment,"dev");assert.ok(calls.every(([sql])=>sql.includes("audit_admin_events_dev")));assert.ok(calls.at(-1)[1].includes("auth.login"));
 });
 test("database failure is isolated from operation",async()=>{const audit=createAudit({pool:{query:async()=>{throw Error("database down");}},dev:true});assert.equal(await audit.record({action:"auth.login",status:200}),false);assert.equal(audit.snapshot().failed,1);});
+
+test("tenant operations use resolved tenant and distinguish batch and member routes",()=>{
+ assert.equal(match("DELETE","/ramais/lote").action,"extensions.bulk_delete");
+ assert.equal(match("PUT","/filas/agentes/9").action,"queue_members.update");
+ assert.equal(match("PUT","/uras/a/opcoes/3").action,"ivr_options.update");
+ assert.equal(match("GET","/ramais"),null);
+ const events=[],mw=auditMiddleware({record:async e=>events.push(e)}),res=new EventEmitter();res.statusCode=200;res.locals={};
+ const req={method:"PUT",path:"/troncos/a",authType:"user",userId:"u-1",role:"cliente",body:{tenant_id:999,password:"secret"}};
+ mw(req,res,()=>{req.tenantId=7;});res.emit("finish");
+ assert.equal(events[0].tenantId,7);assert.equal(events[0].resourceId,"a");assert.ok(!JSON.stringify(events).includes("secret"));
+ const denied=new EventEmitter();denied.statusCode=403;denied.locals={};mw({...req,tenantId:undefined},denied,()=>{});denied.emit("finish");assert.equal(events[1].tenantId,null);
+});
+test("only boolean activation diff is accepted, never secret values",()=>{
+ assert.deepEqual(normalize({action:"queues.active",status:200,changes:{key:"ativo",before:0,after:true}}).changes,{key:"ativo",before:false,after:true});
+ assert.equal(normalize({action:"extensions.password",status:200,changes:{key:"senha",before:"secret",after:"secret"}}).changes,null);
+});

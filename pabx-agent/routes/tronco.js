@@ -113,6 +113,7 @@ router.post("/troncos", async (req, res) => {
 
     await conn.commit();
     amiPjsipReload();
+    res.locals.adminAudit={resourceId:String(pjsipName)};
     res.json({ ok: true, tronco_pjsip: pjsipName });
   } catch (e) {
     await conn.rollback();

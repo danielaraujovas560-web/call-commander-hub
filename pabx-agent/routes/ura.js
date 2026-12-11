@@ -482,13 +482,8 @@ router.put("/uras/:ura_identifier/ativo", async (req, res) => {
   if (!uraIdentifier) return;
 
   try {
-    await pool.query(
-      `UPDATE uras
-       SET ativo = ?
-       WHERE ura_identifier = ?
-         AND tenant_id = ?`,
-      [ativo, uraIdentifier, tenant],
-    );
+    const conn=await pool.getConnection();
+    try{await conn.beginTransaction();const [before]=await conn.query("SELECT ativo FROM uras WHERE ura_identifier=? AND tenant_id=? FOR UPDATE",[uraIdentifier,tenant]);await conn.query("UPDATE uras SET ativo=? WHERE ura_identifier=? AND tenant_id=?",[ativo,uraIdentifier,tenant]);const [after]=await conn.query("SELECT ativo FROM uras WHERE ura_identifier=? AND tenant_id=?",[uraIdentifier,tenant]);await conn.commit();if(before.length&&after.length)res.locals.adminAudit={changes:{key:"ativo",before:before[0].ativo,after:after[0].ativo}};}catch(e){await conn.rollback();throw e;}finally{conn.release();}
 
     res.json({ ok: true });
   } catch (e) {

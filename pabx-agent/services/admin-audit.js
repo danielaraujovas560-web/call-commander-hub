@@ -1,12 +1,15 @@
 const {randomUUID}=require("node:crypto");
 const actions=new Set(["auth.login","users.create","users.update","users.delete","users.role","tenants.link","tenants.unlink","clients.create","clients.update","clients.limits","clients.delete","config.update","firewall.create","firewall.delete","diagnostics.ack","notifications.configure","notifications.test","notifications.connect","notifications.disconnect"]);
+for(const action of require("./tenant-audit-rules").actions)actions.add(action);
 const short=(value,max=128)=>typeof value==="string"?value.slice(0,max):null;
 const identifier=value=>typeof value==="string"&&/^[a-zA-Z0-9_.:-]{1,128}$/.test(value)?value:null;
 const safeConfigKeys=new Set(["modulos.ia","modulos.pesquisa_satisfacao","modulos.cdr_csv","firewall.auto_block","firewall.max_auth_failures"]);
 function safeConfigValue(v){return typeof v==="boolean"||typeof v==="number"&&Number.isFinite(v)||typeof v==="string"&&/^(true|false|\d{1,12})$/.test(v)?v:null;}
 function cleanChanges(changes){
- if(!changes||!safeConfigKeys.has(changes.key))return null;
- return {key:changes.key,before:safeConfigValue(changes.before),after:safeConfigValue(changes.after)};
+ if(!changes)return null;
+ if(safeConfigKeys.has(changes.key))return {key:changes.key,before:safeConfigValue(changes.before),after:safeConfigValue(changes.after)};
+ if(changes.key==="ativo"){const flag=v=>v===true||v===1||v==="1"?true:v===false||v===0||v==="0"?false:null;return {key:"ativo",before:flag(changes.before),after:flag(changes.after)};}
+ return null;
 }
 function normalize(e){
  if(!actions.has(e.action))throw Error("Ação de auditoria inválida");
@@ -32,13 +35,14 @@ function createAudit({pool,dev=process.env.DIAGNOSTICS_SIMULATION==="true",maxPe
   const limit=Math.min(100,Math.max(1,Number.isSafeInteger(Number(filters.limit))?Number(filters.limit):50)),page=Math.min(10000,Math.max(1,Number.isSafeInteger(Number(filters.page))?Number(filters.page):1));
   const clauses=[],args=[];
   if(filters.action){if(!actions.has(filters.action))throw Error("Ação inválida");clauses.push("action=?");args.push(filters.action);}
+  if(filters.resource){const resource=identifier(filters.resource);if(!resource)throw Error("Recurso inválido");clauses.push("resource_id=?");args.push(resource);}
   if(filters.actor){const actor=identifier(filters.actor);if(!actor)throw Error("Usuário inválido");clauses.push("actor_id=?");args.push(actor);}
   if(filters.tenant){const id=Number(filters.tenant);if(!Number.isSafeInteger(id)||id<=0)throw Error("Tenant inválido");clauses.push("tenant_id=?");args.push(id);}
   if(filters.outcome){if(!["success","failure"].includes(filters.outcome))throw Error("Resultado inválido");clauses.push(filters.outcome==="success"?"http_status BETWEEN 200 AND 299":"http_status NOT BETWEEN 200 AND 299");}
   const days=filters.days==null?7:Number(filters.days);if(![1,7,30,90].includes(days))throw Error("Período inválido");clauses.push("created_at>=DATE_SUB(NOW(),INTERVAL ? DAY)");args.push(days);
   const where=" WHERE "+clauses.join(" AND ");
   const [[count]]=await pool.query("SELECT COUNT(*) AS total FROM "+table+where,args);
-  const [rows]=await pool.query("SELECT id,created_at,actor_id,actor_role,action,resource_id,tenant_id,http_status,changes_json FROM "+table+where+" ORDER BY created_at DESC,id DESC LIMIT ? OFFSET ?",[...args,limit,(page-1)*limit]);
+  const [rows]=await pool.query("SELECT a.*, (SELECT p.nome FROM profiles p WHERE p.id=a.actor_id LIMIT 1) AS actor_name FROM "+table+" a"+where+" ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?",[...args,limit,(page-1)*limit]);
   return {page,limit,total:Number(count.total),items:rows.map(({changes_json,...row})=>({...row,changes:changes_json?cleanChanges(JSON.parse(changes_json)):null})),status:snapshot()};
  }
  function snapshot(){return {ready,pending,written,failed,dropped,environment:dev?"dev":"production"};}
