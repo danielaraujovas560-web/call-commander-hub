@@ -15,6 +15,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { ToggleAtivoBadge } from "@/components/toggle-ativo-badge";
+import { DiagnosticNotificationSettings } from "@/components/diagnostic-notification-settings";
 
 import {
   listConfiguracoes,
@@ -138,6 +139,7 @@ function ConfigPage() {
             </Card>
           </section>
 
+          <DiagnosticNotificationSettings />
           {/* Módulos */}
           <section className="space-y-3">
             <div className="flex items-center gap-2">

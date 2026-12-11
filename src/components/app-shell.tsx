@@ -43,6 +43,7 @@ import { getClienteByTenant } from "@/lib/clientes.functions";
 import { getActiveTenantCookie } from "@/lib/tenant.session"; // Importado para ler o cookie ativo
 import { getConfiguracoes } from "@/lib/configuracoes.functions";
 import { enterprise } from "@/config";
+import { AdminNotificationBell } from "@/components/admin-notification-bell";
 
 interface NavItem {
   to: string;
@@ -99,6 +100,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
 
         <main className="flex-1 h-full overflow-auto">
+          {isAdmin&&!isClienteRoute&&<AdminNotificationBell/>}
           <div className="mx-auto max-w-[96rem] p-6">{children}</div>
         </main>
       </div>

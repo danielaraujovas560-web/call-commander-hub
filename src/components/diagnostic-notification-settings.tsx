@@ -1,0 +1,65 @@
+import {useEffect,useState} from "react";
+import {useServerFn} from "@tanstack/react-start";
+import {useQuery,useQueryClient} from "@tanstack/react-query";
+import {toast} from "sonner";
+import {BellRing,Send} from "lucide-react";
+import {Card,CardHeader,CardTitle,CardContent} from "@/components/ui/card";
+import {Button} from "@/components/ui/button";
+import {getDiagnosticNotificationSettings,saveDiagnosticNotificationSettings,testDiagnosticNotification,connectDiagnosticBaileys,disconnectDiagnosticBaileys,type NotificationSettings,type NotificationUpdate} from "@/lib/diagnostic-notifications.functions";
+export function DiagnosticNotificationSettings(){
+ const qc=useQueryClient(),get=useServerFn(getDiagnosticNotificationSettings),save=useServerFn(saveDiagnosticNotificationSettings),test=useServerFn(testDiagnosticNotification),connect=useServerFn(connectDiagnosticBaileys),disconnect=useServerFn(disconnectDiagnosticBaileys);
+ const {data,isLoading,isError}=useQuery({queryKey:["diagnostic-notification-settings"],queryFn:()=>get(),retry:false,refetchInterval:10000});
+ const [form,setForm]=useState<NotificationSettings|null>(null),[token,setToken]=useState(""),[headers,setHeaders]=useState(""),[clearHeaders,setClearHeaders]=useState(false),[pending,setPending]=useState(false);
+ useEffect(()=>{if(data&&!form)setForm(data);},[data,form]);
+ const reload=async()=>{await qc.invalidateQueries({queryKey:["diagnostic-notification-settings"]});};
+ const update=<K extends keyof NotificationSettings>(key:K,value:NotificationSettings[K])=>setForm(s=>s?{...s,[key]:value}:s);
+ const updateChannel=(name:"webhook"|"telegram"|"baileys",key:string,value:unknown)=>setForm(s=>s?{...s,[name]:{...s[name],[key]:value}}:s);
+ async function persist(){
+  if(!form)return;setPending(true);
+  try{
+   let values:Record<string,string>|null|undefined;
+   if(clearHeaders)values=null;else if(headers.trim()){const parsed:unknown=JSON.parse(headers);if(!parsed||typeof parsed!=="object"||Array.isArray(parsed)||Object.values(parsed).some(v=>typeof v!=="string"))throw Error("Headers devem ser um objeto JSON de strings.");values=parsed as Record<string,string>;}
+   const patch:NotificationUpdate={monitorEnabled:form.monitorEnabled,notificationsEnabled:form.notificationsEnabled,minSeverity:form.minSeverity,events:form.events,webhook:{enabled:form.webhook.enabled,url:form.webhook.url,method:form.webhook.method,template:form.webhook.template,...(values!==undefined?{headers:values}:{})},telegram:{enabled:form.telegram.enabled,chats:form.telegram.chats,...(token.trim()?{token:token.trim()}:{})},baileys:{enabled:form.baileys.enabled,phones:form.baileys.phones}};
+   const result=await save({data:patch});setForm(result);setHeaders("");setToken("");setClearHeaders(false);await reload();toast.success("Configurações de diagnóstico salvas.");
+  }catch(e){toast.error(e instanceof Error?e.message:"Não foi possível salvar.");}finally{setPending(false);}
+ }
+ async function action(work:()=>Promise<unknown>,success:string){setPending(true);try{await work();toast.success(success);await reload();}catch(e){toast.error(e instanceof Error?e.message:"Operação indisponível.");}finally{setPending(false);}}
+ const input="w-full rounded-md border bg-background p-2 text-sm",check="h-4 w-4";
+ const toggle=(value:boolean,change:(v:boolean)=>void)=><input aria-label="Ativar/desativar" className={check} type="checkbox" checked={value} onChange={e=>change(e.target.checked)} disabled={pending}/>;
+ if(isLoading)return <p>Carregando módulo Diagnóstico...</p>;
+ if(isError||!form)return <p role="alert">Configurações de diagnóstico indisponíveis.</p>;
+ return <section className="space-y-3"><div className="flex items-center gap-2"><BellRing className="h-5 w-5"/><div><h2 className="font-semibold">Diagnóstico e Notificações</h2><p className="text-sm text-muted-foreground">Módulo administrativo, com configuração dinâmica no agente DEV.</p></div></div>
+ <Card><CardContent className="space-y-4 p-4">
+  <div className="flex items-center justify-between gap-4"><div><strong>Monitoramento de incidentes</strong><p className="text-xs text-muted-foreground">Acompanha as métricas e registra incidentes confirmados.</p></div>{toggle(form.monitorEnabled,v=>update("monitorEnabled",v))}</div>
+  <div className="flex items-center justify-between gap-4"><div><strong>Notificações externas</strong><p className="text-xs text-muted-foreground">Envia somente eventos selecionados. Desativado por padrão.</p></div>{toggle(form.notificationsEnabled,v=>update("notificationsEnabled",v))}</div>
+  <div className="grid gap-3 md:grid-cols-2"><label className="text-sm">Gravidade mínima<select className={input} value={form.minSeverity} onChange={e=>update("minSeverity",e.target.value as "warning"|"critical")}><option value="warning">Atenção e crítico</option><option value="critical">Somente crítico</option></select></label><div className="text-sm"><p>Eventos notificados</p><div className="flex flex-wrap gap-3">{([["opened","Abertura"],["severity","Mudança de gravidade"],["resolved","Recuperação"]] as const).map(([key,label])=><label key={key} className="flex items-center gap-1"><input type="checkbox" checked={form.events[key]} onChange={e=>update("events",{...form.events,[key]:e.target.checked})}/>{label}</label>)}</div></div></div>
+ </CardContent></Card>
+ <div className="grid gap-3 lg:grid-cols-3">
+  <Card><CardHeader><CardTitle className="text-base">Webhook personalizado</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">
+   <label className="flex justify-between">Habilitado {toggle(form.webhook.enabled,v=>updateChannel("webhook","enabled",v))}</label>
+   <label>URL HTTPS<input className={input} value={form.webhook.url} onChange={e=>updateChannel("webhook","url",e.target.value)} placeholder="https://..."/></label>
+   <label>Método<select className={input} value={form.webhook.method} onChange={e=>updateChannel("webhook","method",e.target.value)}><option>POST</option><option>PUT</option></select></label>
+   <label>Headers personalizados (JSON)<textarea className={input} rows={2} placeholder={form.webhook.headersConfigured?"Headers protegidos. Preencha para substituir.":'{"Authorization":"Bearer ..."}'} value={headers} onChange={e=>setHeaders(e.target.value)}/></label>
+   <label className="flex items-center gap-2"><input type="checkbox" checked={clearHeaders} onChange={e=>setClearHeaders(e.target.checked)}/>Limpar headers atuais</label>
+   <label>Corpo JSON ou texto com variáveis<textarea className={input} rows={3} value={form.webhook.template} onChange={e=>updateChannel("webhook","template",e.target.value)} placeholder={'{"evento":"{{event}}","incidente":"{{incident}}"}'}/></label>
+   <Button variant="outline" size="sm" disabled={pending||!form.webhook.enabled} onClick={()=>action(()=>test({data:{channel:"webhook"}}),"Teste enviado ao webhook.")}><Send className="mr-2 h-3 w-3"/>Testar configuração salva</Button>
+  </CardContent></Card>
+  <Card><CardHeader><CardTitle className="text-base">Telegram</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">
+   <label className="flex justify-between">Habilitado {toggle(form.telegram.enabled,v=>updateChannel("telegram","enabled",v))}</label>
+   <label>Token do bot<input className={input} type="password" autoComplete="off" value={token} onChange={e=>setToken(e.target.value)} placeholder={form.telegram.tokenConfigured?"Token protegido (preencha para trocar)":"Token do BotFather"}/></label>
+   <label>Chat IDs (um por linha)<textarea className={input} rows={3} value={form.telegram.chats} onChange={e=>updateChannel("telegram","chats",e.target.value)} placeholder="-100..."/></label>
+   <Button size="sm" variant="outline" disabled={pending||!form.telegram.enabled} onClick={()=>action(()=>test({data:{channel:"telegram"}}),"Teste enviado ao Telegram.")}><Send className="mr-2 h-3 w-3"/>Testar configuração salva</Button>
+  </CardContent></Card>
+  <Card><CardHeader><CardTitle className="text-base">WhatsApp — Baileys</CardTitle></CardHeader><CardContent className="space-y-3 text-sm">
+   <label className="flex justify-between">Habilitado {toggle(form.baileys.enabled,v=>updateChannel("baileys","enabled",v))}</label>
+   <label>Números destinatários (um por linha)<textarea className={input} rows={3} value={form.baileys.phones} onChange={e=>updateChannel("baileys","phones",e.target.value)} placeholder="5527999999999"/></label>
+   <p>Sessão administrativa: {data?.baileysStatus?.status||"desconectada"} {data?.baileysStatus?.number&&" · "+data.baileysStatus.number}</p>
+   {data?.baileysStatus?.qrBase64&&<img src={data.baileysStatus.qrBase64} alt="QR Code de vinculação WhatsApp" className="mx-auto w-52 rounded border bg-white p-2"/>}
+   <div className="flex flex-wrap gap-2"><Button size="sm" variant="outline" disabled={pending||!form.baileys.enabled} onClick={()=>action(()=>connect(),"Conexão Baileys iniciada.")}>Conectar / QR Code</Button><Button size="sm" variant="outline" disabled={pending} onClick={()=>action(()=>disconnect(),"Sessão desconectada.")}>Desconectar</Button></div>
+   <Button size="sm" variant="outline" disabled={pending||!form.baileys.enabled} onClick={()=>action(()=>test({data:{channel:"baileys"}}),"Teste enviado ao WhatsApp.")}><Send className="mr-2 h-3 w-3"/>Testar configuração salva</Button>
+  </CardContent></Card>
+ </div>
+ <div className="flex justify-end"><Button disabled={pending} onClick={persist}>{pending?"Salvando...":"Salvar configurações de diagnóstico"}</Button></div>
+ <p className="text-xs text-muted-foreground">Tokens e headers secretos não são devolvidos ao navegador. Testar usa as configurações já salvas, não alterações ainda não salvas. Envio real exige ação de teste ou incidentes confirmados com notificações habilitadas.</p>
+ </section>;
+}
