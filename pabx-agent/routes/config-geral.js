@@ -12,6 +12,7 @@ router.get("/config-geral", async (req, res) => {
       const [rows] = await pool.query(`
         SELECT id, chave, valor, tipo, descricao
         FROM config_geral
+        WHERE chave NOT LIKE 'diagnostico.notificacoes%'
         ORDER BY id
       `);
       return res.json(rows);
@@ -28,7 +29,7 @@ router.get("/config-geral", async (req, res) => {
     }
     const placeholders = lista.map(() => "?").join(",");
     const [rows] = await pool.query(
-      `SELECT id, chave, valor, tipo, descricao FROM config_geral WHERE chave IN (${placeholders}) ORDER BY id`,
+      `SELECT id, chave, valor, tipo, descricao FROM config_geral WHERE chave IN (${placeholders}) AND chave NOT LIKE 'diagnostico.notificacoes%' ORDER BY id`,
       lista,
     );
 
@@ -40,6 +41,7 @@ router.get("/config-geral", async (req, res) => {
 
 router.put("/config-geral/:chave", requireAdmin, async (req, res) => {
   const chave = req.params.chave;
+  if (chave.startsWith("diagnostico.notificacoes") || chave.startsWith("modulos.diagnostico")) return res.status(403).json({error:"Use as configurações administrativas de diagnóstico."});
   const valor = String(req.body.valor);
   try {
     await pool.query(`UPDATE config_geral SET valor = ? WHERE chave = ?`, [valor, chave]);
