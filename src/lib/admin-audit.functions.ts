@@ -2,7 +2,18 @@ import {createServerFn} from "@tanstack/react-start";
 import {requireAuth} from "@/lib/auth/require-auth";
 import {authenticatedAgentFetch} from "@/lib/agent.server";
 export const auditLabels:Record<string,string>={
-  "auth.login": "Login",
+  "auth.login": "Login no painel",
+  "auth.logout": "Logout do painel",
+  "softphone.login": "Login do softphone",
+  "softphone.refresh": "Renovação de sessão do softphone",
+  "softphone.logout": "Logout do softphone",
+  "tenants.upsert": "Cadastro de tenant",
+  "notifications.read": "Notificação lida",
+  "diagnostics.simulation": "Simulação de incidentes",
+  "recordings.access": "Acesso a gravação",
+  "cdr.ai_access": "Consulta de extrato de IA",
+  "siptrace.access": "Consulta de SIP Trace",
+  "conferences.mute": "Controle de áudio em conferência",
   "users.create": "Usuário criado",
   "users.update": "Usuário editado",
   "users.delete": "Usuário excluído",
@@ -85,7 +96,10 @@ export const auditLabels:Record<string,string>={
   "integrations.delete": "Integrações · Exclusão"
 };
 export type AuditFilters={page:number;days:number;action:string;actor:string;tenant:string;resource:string;outcome:string};
-export type AuditItem={id:string;created_at:string;actor_id:string|null;actor_name:string|null;actor_role:string|null;action:string;resource_id:string|null;tenant_id:number|null;http_status:number;changes:{key:string;before:string|number|boolean|null;after:string|number|boolean|null}|null};
+export type AuditValue=string|number|boolean|null;
+export type AuditField={key:string;before:AuditValue;after:AuditValue;state:"added"|"removed"|"changed"|"unchanged";protected:boolean};
+export type AuditChanges={key:string;before:AuditValue;after:AuditValue}|{mode:"observed"|"configuration";fields:AuditField[]};
+export type AuditItem={id:string;created_at:string;actor_id:string|null;actor_name:string|null;actor_role:string|null;action:string;resource_id:string|null;tenant_id:number|null;http_status:number;changes:AuditChanges|null};
 export type AuditPage={page:number;limit:number;total:number;items:AuditItem[];status:{ready:boolean;pending:number;written:number;failed:number;dropped:number;environment:string}};
 export const getAdminAudit=createServerFn({method:"GET"}).middleware([requireAuth]).inputValidator((data:AuditFilters)=>data).handler(async({context,data})=>{
  if(context.role!=="admin")throw Error("Acesso restrito.");
