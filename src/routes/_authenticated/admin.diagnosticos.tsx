@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useQuery } from "@tanstack/react-query";
@@ -36,7 +37,7 @@ function LatencyHistory({history}:{history:DiagnosticsSnapshot["history"]}) {
   const max=Math.max(10,...rows.flatMap(r=>[r.ami??0,r.ari??0,r.db??0]));
   const end=rows.at(-1)?.at??0;
   return <Card><CardHeader><CardTitle className="text-base">Latência · últimos 15 minutos</CardTitle></CardHeader><CardContent>
-    {rows.length<2?<p className="text-sm text-muted-foreground">Aguardando novas amostras.</p>:<svg viewBox="0 0 600 160" className="w-full max-h-56" role="img" aria-label="Histórico de latência AMI, ARI e MariaDB">
+    {rows.length<2?<p className="text-sm text-muted-foreground">Aguardando novas amostras.</p>:<svg viewBox="0 0 600 160" className="w-full" preserveAspectRatio="none" style={{height:220}} role="img" aria-label="Histórico de latência AMI, ARI e MariaDB">
       {[0,1,2,3,4].map(i=><g key={i}><line x1="48" x2="590" y1={10+i*32} y2={10+i*32} stroke="currentColor" opacity=".12"/><text x="0" y={14+i*32} fontSize="10" fill="currentColor">{(max*(1-i/4)).toFixed(0)} ms</text></g>)}
       {(["ami","ari","db"] as const).map((key,k)=>rows.map((r,i)=>{const prev=rows[i-1];const a=prev?.[key],b=r[key];if(!prev||a==null||b==null||r.at-prev.at>45000)return null;return <line key={key+i} x1={48+542*(prev.at-end+900000)/900000} x2={48+542*(r.at-end+900000)/900000} y1={138-128*a/max} y2={138-128*b/max} stroke={["#3b82f6","#a855f7","#14b8a6"][k]} strokeWidth="2"/>;}))}
       <text x="48" y="155" fontSize="10" fill="currentColor">-15 min</text><text x="560" y="155" fontSize="10" fill="currentColor">Agora</text>
@@ -45,18 +46,28 @@ function LatencyHistory({history}:{history:DiagnosticsSnapshot["history"]}) {
     <p className="mt-2 text-xs text-muted-foreground">Amostras sob demanda, em memória; lacunas indicam ausência de coleta.</p>
   </CardContent></Card>;
 }
-function MediaQuality({rows,activeCalls}:{rows:DiagnosticsSnapshot["rtp"];activeCalls:number|null}) {
-  const groups=new Map<string,DiagnosticsSnapshot["rtp"]>();
-  for(const r of rows||[]){const key=r.linkedid||r.id;groups.set(key,[...(groups.get(key)||[]),r]);}
-  return <Card><CardHeader><CardTitle className="text-base">Qualidade de mídia · {groups.size} chamadas monitoradas</CardTitle></CardHeader><CardContent className="space-y-3">
-    {!groups.size&&<p className="text-sm text-muted-foreground">{activeCalls===0?"Sem chamadas ativas.":"Aguardando relatórios RTCP."}</p>}
-    {Array.from(groups,([id,channels])=><section key={id} className="rounded-lg border p-3 space-y-3"><p className="font-medium">Chamada · {channels.length} canais</p><div className="grid gap-3 md:grid-cols-2">{channels.map(r=><div key={r.id} className="rounded-md bg-muted/30 p-3"><p className="font-medium break-all">{r.channel.replace(/^PJSIP[/]/,"").replace(/-[0-9a-f]{8}$/i,"")}</p><p className="text-xs text-muted-foreground">RTT da mídia</p><p className="text-xl font-semibold">{ms(r.tx?.rttMs)}</p><div className="grid grid-cols-2 gap-2 mt-2">{([["RX",r.rx],["TX",r.tx]] as const).map(([direction,s])=><div key={direction}><p className="text-xs text-muted-foreground">{direction} · perdas acumuladas</p><p className="font-medium">{s?.reports.length&&s.reports.every(x=>x.cumulativeLost!=null)?s.reports.reduce((a,x)=>a+(x.cumulativeLost??0),0):"—"}</p></div>)}</div><details className="mt-3 text-xs"><summary className="cursor-pointer text-muted-foreground">Detalhes técnicos</summary><p className="break-all">{r.channel}</p><p>Linkedid: {id}</p>{([["RX",r.rx],["TX",r.tx]] as const).map(([direction,s])=><div key={direction} className="mt-2"><p>{direction} · {s?new Date(s.at).toLocaleTimeString("pt-BR"):"Sem relatório"}</p>{s?.reports.map((x,i)=><p key={i} className="break-all">SSRC {x.ssrc} · Fração bruta {x.fractionLostRaw??"—"} · Jitter (ticks) {x.jitterTimestampUnits??"—"} · Perdidos {x.cumulativeLost??"—"}</p>)}</div>)}</details></div>)}</div></section>)}
-    <p className="text-xs text-muted-foreground">Relatórios dos últimos 45 segundos. Perdas acumuladas por fluxo; jitter e fração bruta ainda sem conversão validada.</p>
+const qualityNames={unknown:"Sem dados",excellent:"Excelente",good:"Boa",warning:"Atenção",poor:"Ruim",critical:"Crítica"};
+function MediaQuality({media,page,setPage,search,setSearch,type,setType,quality,setQuality}:{media:DiagnosticsSnapshot["media"];page:number;setPage:(v:number)=>void;search:string;setSearch:(v:string)=>void;type:string;setType:(v:string)=>void;quality:string;setQuality:(v:string)=>void}) {
+  const [expanded,setExpanded]=useState("");
+  if(!media)return null;
+  const s=media.summary;
+  return <Card><CardHeader><CardTitle className="text-base">Qualidade de mídia</CardTitle></CardHeader><CardContent className="space-y-4">
+    <div className="grid grid-cols-2 md:grid-cols-4 gap-2">{[["Canais PJSIP",s.channels],["Sessões",s.sessions],["Conferências identificadas",s.conferences],["RTT médio",ms(s.averageRtt)]].map(([label,value])=><div key={label} className="border rounded-lg p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="text-xl font-semibold">{value}</p></div>)}</div>
+    <div className="flex flex-wrap gap-2">{Object.entries(s.counts).map(([q,n])=><Badge key={q} variant="outline">{qualityNames[q as keyof typeof qualityNames]}: {n}</Badge>)}</div>
+    <p className="text-xs text-muted-foreground">Classificação parcial por RTT. {s.partial} canais sem métricas completas. {!s.topologyAvailable&&"Topologia ARI indisponível; agrupamento parcial."}</p>
+    <div className="flex flex-wrap gap-2"><input className="border rounded px-3 py-2 bg-background flex-1" placeholder="Buscar ramal, tronco ou sala" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/><select className="border rounded bg-background p-2" value={type} onChange={e=>{setType(e.target.value);setPage(1);}}>{[["all","Todos"],["call","Linkedid"],["bridge","Bridge"],["conference","Conferência"],["trunk","Tronco"],["extension","Ramal"]].map(([v,l])=><option key={v} value={v}>{l}</option>)}</select><select className="border rounded bg-background p-2" value={quality} onChange={e=>{setQuality(e.target.value);setPage(1);}}><option value="all">Todas as qualidades</option>{Object.entries(qualityNames).map(([v,l])=><option key={v} value={v}>{l}</option>)}</select></div>
+    <div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left text-muted-foreground border-b"><th className="p-2">Sessão</th><th>Canais</th><th>RTT máximo</th><th>Qualidade parcial</th></tr></thead><tbody>{media.sessions.map(g=><SessionRows key={g.id} g={g} open={expanded===g.id} toggle={()=>setExpanded(expanded===g.id?"":g.id)}/>)}</tbody></table></div>
+    {!media.total&&<p className="text-sm text-muted-foreground">Nenhuma sessão encontrada.</p>}
+    <div className="flex items-center justify-between"><Button variant="outline" disabled={media.page<=1} onClick={()=>setPage(media.page-1)}>Anterior</Button><span className="text-xs">Página {media.page} de {Math.max(1,Math.ceil(media.total/media.pageSize))} · {media.total} sessões</span><Button variant="outline" disabled={media.page*media.pageSize>=media.total} onClick={()=>setPage(media.page+1)}>Próxima</Button></div>
   </CardContent></Card>;
 }
+function SessionRows({g,open,toggle}:{g:DiagnosticsSnapshot["media"]["sessions"][number];open:boolean;toggle:()=>void}){
+ return <><tr className="border-b"><td className="p-2"><button className="text-left font-medium" onClick={toggle} aria-expanded={open}>{open?"▾":"▸"} {g.name}</button><p className="text-xs text-muted-foreground">{g.type==="conference"?"Conferência":g.type==="bridge"?"Bridge":"Linkedid"}</p></td><td>{g.channelCount}</td><td>{ms(g.rttMs)}</td><td>{qualityNames[g.quality]}{g.missing>0&&<p className="text-xs text-muted-foreground">{g.missing} sem RTT</p>}</td></tr>{open&&<tr><td colSpan={4} className="p-3 bg-muted/30">{g.channels.map(c=><details key={c.id} className="border-b py-2"><summary className="cursor-pointer">{c.endpoint} · {ms(c.rttMs)} · {qualityNames[c.quality]}</summary><p className="text-xs break-all">{c.channel} · Linkedid {c.linkedid}</p><p className="text-xs">Codec e clock RTP: não confirmados</p>{([["RX",c.rx],["TX",c.tx]] as const).map(([direction,s])=><div key={direction} className="text-xs mt-1">{direction} · {s?new Date(s.at).toLocaleTimeString("pt-BR"):"Sem relatório"}{s?.reports.map((r,i)=><p key={i}>SSRC {r.ssrc} · Perda bruta {r.fractionLostRaw??"—"} · Jitter ticks {r.jitterTimestampUnits??"—"} · Acumulada {r.cumulativeLost??"—"}</p>)}</div>)}</details>)}{g.channelCount>g.channels.length&&<p>Exibindo os primeiros {g.channels.length} participantes.</p>}</td></tr>}</>;
+}
 function DiagnosticsPage() {
+  const [page,setPage]=useState(1),[search,setSearch]=useState(""),[type,setType]=useState("all"),[quality,setQuality]=useState("all");
   const fetch = useServerFn(getDiagnostics);
-  const query = useQuery({ queryKey: ["admin-diagnostics"], queryFn: () => fetch(), refetchInterval: 15000, retry: false });
+  const query = useQuery({ queryKey: ["admin-diagnostics",page,search,type,quality], queryFn: () => fetch({data:{page,search,type,quality}}), refetchInterval: 15000, retry: false });
   const d = query.data;
   const stale = query.isError;
   const cards = d ? [
@@ -96,13 +107,13 @@ function DiagnosticsPage() {
           {d.trunks?.status !== "online" ? <p className="text-muted-foreground">Coleta indisponível.</p> : d.trunks.rows.length === 0 ? <p>Nenhum tronco cadastrado.</p> : d.trunks.rows.map(t => <div key={t.endpoint} className="border-b pb-2"><p className="font-medium">{t.endpoint}</p>{t.status === "unavailable" ? <p className="text-sm text-muted-foreground">Falha na consulta do endpoint.</p> : t.contacts.length === 0 ? <p className="text-sm text-muted-foreground">Sem contato identificado</p> : t.contacts.map((c,i)=><div key={i} className="flex justify-between gap-2 text-sm"><State status={stale?"stale":c.status}/><span>{ms(c.latencyMs)}</span></div>)}</div>)}
         </CardContent></Card>
         <LatencyHistory history={d.history}/>
-        <MediaQuality rows={d.rtp} activeCalls={d.asterisk.activeCalls}/>
+        <MediaQuality media={d.media} {...{page,setPage,search,setSearch,type,setType,quality,setQuality}}/>
         <Card><CardHeader><CardTitle className="text-base">Alertas da amostra</CardTitle></CardHeader><CardContent className="space-y-2 text-sm">
           {d.asterisk.status !== "online" && <p className="text-destructive">Sem resposta válida do AMI. Verifique conexão e permissões.</p>}
           {d.database.status !== "online" && <p className="text-destructive">Consulta de teste ao banco indisponível.</p>}
           {d.system.cpuPercent != null && d.system.cpuPercent >= 90 && <p>CPU acima de 90% nesta amostra.</p>}
           {d.system.disk && d.system.disk.totalBytes > 0 && d.system.disk.availableBytes / d.system.disk.totalBytes < 0.1 && <p>Menos de 10% de espaço disponível em /.</p>}
-          <p className="text-xs text-muted-foreground">Alertas pontuais, sem histórico ou confirmação de causa.</p>
+          {d.ari.status!=="online"&&<p className="text-destructive">ARI REST indisponível.</p>}{d.ari.websocketStatus!=="online"&&<p>WebSocket ARI não confirmado.</p>}{d.media?.summary.counts.critical>0&&<p className="text-destructive">{d.media.summary.counts.critical} canais com RTT crítico.</p>}{d.trunks.rows.some(t=>t.contacts.some(c=>c.status==="Unreachable"))&&<p className="text-destructive">Há contatos SIP indisponíveis.</p>}<p className="text-xs text-muted-foreground">Alertas pontuais; ausência de alerta não confirma qualidade completa.</p>
         </CardContent></Card>
       </>}
     </div>

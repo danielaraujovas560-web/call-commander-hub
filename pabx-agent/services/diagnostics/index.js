@@ -8,6 +8,7 @@ const {ping}=require("./ami-collector");
 const {trunks}=require("./trunk-collector");
 const {collectAri}=require("./ari-collector");
 const rtp=require("./rtp-collector");
+const {aggregate,pageMedia}=require("./media");
 const TTL = 15000;
 const history = [];
 let cached = null;
@@ -69,10 +70,12 @@ async function collect() {
     fs.statfs("/").then(s => ({ totalBytes: s.blocks * s.bsize, availableBytes: s.bavail * s.bsize })).catch(() => null),
     ping(), collectAri(), trunks(),
   ]);
+  const {topology,...ariPublic}=ari;
+  const media=aggregate(rtp.snapshot(),topology,trunkData.rows.map(t=>t.endpoint));
   return { sampledAt: new Date().toISOString(), agent: { status: "online", uptimeSeconds: Math.floor(process.uptime()) },
     system: { hostname: os.hostname(), cpuPercent, logicalCpus: os.cpus().length, memoryTotalBytes: total,
       memoryFreeBytes: free, uptimeSeconds: Math.floor(os.uptime()), disk },
-    database: db, asterisk: pbx, amiLatencyMs, ari, trunks: trunkData, rtp: rtp.snapshot() };
+    database: db, asterisk: pbx, amiLatencyMs, ari:ariPublic, trunks: trunkData, media };
 }
 
 async function getSnapshot() {
@@ -88,4 +91,8 @@ async function getSnapshot() {
   return pending;
 }
 
-module.exports = { getSnapshot };
+async function getPage(query){
+  const {media,...snapshot}=await getSnapshot();
+  return {...snapshot,media:pageMedia(media,query)};
+}
+module.exports = { getSnapshot,getPage };

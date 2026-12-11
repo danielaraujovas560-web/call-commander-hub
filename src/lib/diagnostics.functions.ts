@@ -4,12 +4,15 @@ import { authenticatedAgentFetch } from "./agent.server";
 
 type Status = "online" | "unavailable";
 type RtcpSample = { at: number; rttMs: number | null; reports: { ssrc: string; fractionLostRaw: number | null; jitterTimestampUnits: number | null; cumulativeLost: number | null }[] };
+export type MediaQualityLevel = "unknown"|"excellent"|"good"|"warning"|"poor"|"critical";
+export type MediaChannel = {id:string;linkedid:string;channel:string;endpoint:string;kind:string;rx:RtcpSample|null;tx:RtcpSample|null;rttMs:number|null;lossPercent:number|null;jitterMs:number|null;codec:string|null;clockHz:number|null;quality:MediaQualityLevel};
+export type MediaPage = {summary:{channels:number;counts:Record<MediaQualityLevel,number>;partial:number;averageRtt:number|null;conferences:number;sessions:number;topologyAvailable:boolean};total:number;page:number;pageSize:number;sessions:{id:string;type:string;name:string;channels:MediaChannel[];channelCount:number;quality:MediaQualityLevel;rttMs:number|null;lossPercent:number|null;missing:number}[]};
 export interface DiagnosticsSnapshot {
   history: { at: number; ami: number | null; ari: number | null; db: number | null }[];
   amiLatencyMs: number | null;
   ari: { status: Status; websocketStatus: Status | "unknown"; latencyMs: number | null; channels: number | null; bridges: number | null };
   trunks: { status: Status; sampledAt?: string; rows: { endpoint: string; status: Status; contacts: { status: string; latencyMs: number | null }[] }[] };
-  rtp: { id: string; linkedid: string; channel: string; rx: RtcpSample | null; tx: RtcpSample | null }[];
+  media: MediaPage;
   sampledAt: string;
   agent: { status: Status; uptimeSeconds: number };
   system: { hostname: string; cpuPercent: number | null; logicalCpus: number; memoryTotalBytes: number; memoryFreeBytes: number; uptimeSeconds: number; disk: { totalBytes: number; availableBytes: number } | null };
@@ -19,7 +22,8 @@ export interface DiagnosticsSnapshot {
 
 export const getDiagnostics = createServerFn({ method: "GET" })
   .middleware([requireAuth])
-  .handler(async ({ context }) => {
+  .inputValidator((data: {page:number;search:string;type:string;quality:string}) => ({page:Math.max(1,Math.floor(Number(data.page)||1)),search:String(data.search||"").slice(0,120),type:String(data.type||"all"),quality:String(data.quality||"all")}))
+  .handler(async ({ context, data }) => {
     if (context.role !== "admin") throw new Error("Forbidden: admin required");
-    return authenticatedAgentFetch<DiagnosticsSnapshot>(context, "/admin/diagnostics");
+    return authenticatedAgentFetch<DiagnosticsSnapshot>(context, "/admin/diagnostics?" + new URLSearchParams({page:String(data.page),search:data.search,type:data.type,quality:data.quality}).toString());
   });
