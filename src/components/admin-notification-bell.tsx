@@ -8,7 +8,7 @@ export function AdminNotificationBell(){
  const [open,setOpen]=useState(false),qc=useQueryClient(),load=useServerFn(getDiagnosticInbox),read=useServerFn(markDiagnosticNotificationRead);
  const query=useQuery({queryKey:["admin-diagnostic-inbox"],queryFn:()=>load(),refetchInterval:15000,retry:false});
  const date=(at:number)=>new Date(at).toLocaleString("pt-BR");
- return <div className="relative flex justify-end border-b bg-card px-5 py-2">
+ return <div className="relative z-20 flex h-16 shrink-0 items-center justify-end border-b bg-card px-5">
   <Button variant="ghost" size="sm" onClick={()=>setOpen(v=>!v)} aria-label="Notificações administrativas"><Bell className="mr-2 h-4 w-4"/>Notificações {query.data&&query.data.unread>0?<span className="ml-2 rounded-full bg-destructive px-2 text-xs text-destructive-foreground">{query.data.unread}</span>:null}</Button>
   {open&&<div className="absolute right-4 top-full z-50 mt-1 max-h-[70vh] w-[min(92vw,26rem)] overflow-auto rounded-lg border bg-popover p-3 shadow-lg">
     <div className="flex items-center justify-between"><strong>Incidentes recentes</strong><Button variant="ghost" size="sm" onClick={()=>setOpen(false)}>Fechar</Button></div>

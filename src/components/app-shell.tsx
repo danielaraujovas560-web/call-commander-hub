@@ -99,9 +99,11 @@ export function AppShell({ children }: { children: ReactNode }) {
           <MainSidebar pathname={pathname} isAdmin={isAdmin} onLogout={handleLogout} />
         )}
 
-        <main className="flex-1 h-full overflow-auto">
+        <main className="flex min-w-0 flex-1 flex-col h-full overflow-hidden">
           {isAdmin&&!isClienteRoute&&<AdminNotificationBell/>}
-          <div className="mx-auto max-w-[96rem] p-6">{children}</div>
+          <div className="min-h-0 flex-1 overflow-auto">
+            <div className="mx-auto max-w-[96rem] p-6">{children}</div>
+          </div>
         </main>
       </div>
     </TooltipProvider>
@@ -122,7 +124,7 @@ function MainSidebar({
 
   return (
     <aside className="flex h-full w-60 shrink-0 flex-col border-r bg-card">
-      <div className="flex items-center gap-2 px-4 py-4 border-b">
+      <div className="flex h-16 shrink-0 items-center gap-2 px-4 border-b">
         <div className="flex h-8 w-8 items-center justify-center rounded bg-primary text-primary-foreground">
           <PhoneCall className="h-4 w-4" />
         </div>
