@@ -10,6 +10,7 @@ const {collectAri}=require("./ari-collector");
 const rtp=require("./rtp-collector");
 const {collectStatus}=require("./media-status");
 const {aggregate,pageMedia}=require("./media");
+const trackTrunks=require("./trunk-history").createTracker();
 const TTL = 15000;
 const history = [];
 let cached = null;
@@ -78,7 +79,7 @@ async function collect() {
   return { sampledAt: new Date().toISOString(), agent: { status: "online", uptimeSeconds: Math.floor(process.uptime()) },
     system: { hostname: os.hostname(), cpuPercent, logicalCpus: os.cpus().length, memoryTotalBytes: total,
       memoryFreeBytes: free, uptimeSeconds: Math.floor(os.uptime()), disk },
-    database: db, asterisk: pbx, amiLatencyMs, ari:ariPublic, trunks: trunkData, media };
+    database: db, asterisk: pbx, amiLatencyMs, ari:ariPublic, trunks: trackTrunks(trunkData,statusRows??topology?.channels.filter(c=>String(c.name).startsWith("PJSIP/"))??null), media };
 }
 
 async function getSnapshot() {

@@ -91,6 +91,21 @@ function SimulationPanel(){
  return <div className="space-y-3 border-2 border-amber-500 rounded-lg p-3"><p className="font-bold text-amber-600">SIMULAÇÃO DEV — dados fictícios, não são chamadas reais</p><div className="flex flex-wrap gap-3 items-center"><select className="border rounded p-2 bg-background" value={count} onChange={e=>{setCount(Number(e.target.value));setPage(1);}}>{[50,300,500,1000,2000].map(n=><option key={n} value={n}>{n} canais</option>)}</select><label><input type="checkbox" checked={conferences} onChange={e=>{setConferences(e.target.checked);setPage(1);}}/> Conferências</label><label><input type="checkbox" checked={problems} onChange={e=>{setProblems(e.target.checked);setPage(1);}}/> Problemas de qualidade</label></div>
  {query.isError&&<p role="alert">Simulação indisponível.</p>}{query.isFetching&&<p>Gerando cenário…</p>}{query.data&&<><LatencyHistory history={query.data.history}/><MediaQuality media={query.data.media} {...{page,setPage,search,setSearch,type,setType,quality,setQuality}}/></>}</div>;
 }
+function TrunkMonitorPanel({trunks,stale}:{trunks:DiagnosticsSnapshot["trunks"];stale:boolean}){
+ const [selected,setSelected]=useState("");
+ return <Card><CardHeader><CardTitle className="text-base">Monitoramento dos troncos SIP</CardTitle></CardHeader><CardContent className="space-y-3">
+ <p className="text-xs text-muted-foreground">Histórico em memória de até 1 hora, sob demanda. Disponibilidade por amostras conhecidas, não SLA contínuo. Qualify a cada 60 s.</p>
+ {trunks.status!=="online"?<p>Coleta indisponível.</p>:trunks.rows.length===0?<p>Nenhum tronco cadastrado.</p>:trunks.rows.map(t=>{const m=t.monitor;return <div key={t.endpoint} className="rounded-lg border p-3 space-y-3">
+ <div className="flex flex-wrap justify-between gap-2"><button className="font-medium text-left" aria-expanded={selected===t.endpoint} onClick={()=>setSelected(selected===t.endpoint?"":t.endpoint)}>{selected===t.endpoint?"▾":"▸"} {t.endpoint}</button><State status={stale?"stale":m?.state==="up"?"online":m?.state==="down"?"unavailable":"unknown"}/></div>
+ <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">{[["Disponibilidade amostral",percent(m?.availability)],["Canais ativos",countText(m?.activeChannels)],["Pico observado",countText(m?.peakChannels)],["Latência média",ms(m?.average)]].map(([label,value])=><div key={label} className="rounded border p-2"><p className="text-xs text-muted-foreground">{label}</p><p className="font-semibold">{value}</p></div>)}</div>
+ {m?.flapping&&<p className="text-amber-600 text-sm">Oscilação: pelo menos 3 mudanças confirmadas em 10 minutos.</p>}
+ {selected===t.endpoint&&<div className="space-y-3"><p className="text-sm">Mín {ms(m?.min)} · Máx {ms(m?.max)} · {m?.knownSamples??0} amostras conhecidas · {m?.unknownSamples??0} desconhecidas</p>
+ {m&&m.history.length>1?<div className="h-[220px] w-full min-w-0"><ResponsiveContainer width="100%" height="100%"><LineChart data={m.history.flatMap((s,i)=>i>0&&s.at-m.history[i-1].at>90000?[{at:m.history[i-1].at+60000,latencyMs:null},s]:[s])}><CartesianGrid strokeDasharray="3 3" opacity={0.2}/><XAxis dataKey="at" type="number" domain={["dataMin","dataMax"]} tickFormatter={v=>new Date(v).toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"})}/><YAxis unit=" ms"/><Tooltip labelFormatter={v=>new Date(Number(v)).toLocaleTimeString("pt-BR")} formatter={(v:number)=>ms(v)}/><Line name="Qualify" dataKey="latencyMs" stroke="#3b82f6" dot strokeWidth={2} connectNulls={false} isAnimationActive={false}/></LineChart></ResponsiveContainer></div>:<p className="text-sm text-muted-foreground">Aguardando novas amostras de latência.</p>}
+ <div className="space-y-1 text-sm">{t.contacts.map((c,i)=><div key={i} className="flex justify-between"><State status={stale?"stale":c.status}/><span>{ms(c.latencyMs)}</span></div>)}</div>
+ <p className="font-medium text-sm">Mudanças observadas</p>{m?.transitions.length?m.transitions.slice(-10).reverse().map(t=><p key={t.at} className="text-xs">{new Date(t.at).toLocaleTimeString("pt-BR")} · {t.state==="up"?"Disponível":"Indisponível"}</p>):<p className="text-xs text-muted-foreground">Nenhuma mudança confirmada na janela.</p>}
+ <p className="text-xs text-muted-foreground">Registro SIP de saída: ainda não verificado.</p></div>}</div>;})}
+ </CardContent></Card>;
+}
 function DiagnosticsPage() {
  const [simulation,setSimulation]=useState(false);
   const [page,setPage]=useState(1),[search,setSearch]=useState(""),[type,setType]=useState("all"),[quality,setQuality]=useState("all");
@@ -133,9 +148,7 @@ function DiagnosticsPage() {
             <div key={s.name} className="flex flex-wrap items-center justify-between gap-2 border-b pb-2"><span>{s.name}</span><span className="text-xs text-muted-foreground">{s.detail}</span><State status={stale?"stale":s.status}/></div>)}
           <p className="text-xs text-muted-foreground">Uptime do host: {duration(d.system.uptimeSeconds)}</p>
         </CardContent></Card>
-        <Card><CardHeader><CardTitle className="text-base">Troncos SIP</CardTitle></CardHeader><CardContent className="space-y-3">
-          {d.trunks?.status !== "online" ? <p className="text-muted-foreground">Coleta indisponível.</p> : d.trunks.rows.length === 0 ? <p>Nenhum tronco cadastrado.</p> : d.trunks.rows.map(t => <div key={t.endpoint} className="border-b pb-2"><p className="font-medium">{t.endpoint}</p>{t.status === "unavailable" ? <p className="text-sm text-muted-foreground">Falha na consulta do endpoint.</p> : t.contacts.length === 0 ? <p className="text-sm text-muted-foreground">Sem contato identificado</p> : t.contacts.map((c,i)=><div key={i} className="flex justify-between gap-2 text-sm"><State status={stale?"stale":c.status}/><span>{ms(c.latencyMs)}</span></div>)}</div>)}
-        </CardContent></Card>
+        <TrunkMonitorPanel trunks={d.trunks} stale={stale}/>
         <LatencyHistory history={d.history}/>
         <MediaQuality media={d.media} {...{page,setPage,search,setSearch,type,setType,quality,setQuality}}/>
         <Card><CardHeader><CardTitle className="text-base">Alertas da amostra</CardTitle></CardHeader><CardContent className="space-y-2 text-sm">

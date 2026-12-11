@@ -8,12 +8,13 @@ export type MediaQualityLevel = "unknown"|"excellent"|"good"|"warning"|"poor"|"c
 export type MediaMetrics = {rxJitterMs:number|null;txJitterMs:number|null;rxLossPercent:number|null;txLossPercent:number|null;rxPackets:number|null;txPackets:number|null;rxLost:number|null;txLost:number|null;rxDelta:number|null;txDelta:number|null;rxmes:number|null;txmes:number|null;hold:boolean|null;directMedia:boolean|null;mediaWarning:"rx"|"tx"|"both"|null};
 export type MediaChannel = {metrics?:MediaMetrics;id:string;linkedid:string;channel:string;endpoint:string;kind:string;rx:RtcpSample|null;tx:RtcpSample|null;rttMs:number|null;lossPercent:number|null;jitterMs:number|null;codec:string|null;clockHz:number|null;quality:MediaQualityLevel};
 export type MediaPage = {summary:{channels:number;counts:Record<MediaQualityLevel,number>;partial:number;averageRtt:number|null;conferences:number;sessions:number;topologyAvailable:boolean};total:number;page:number;pageSize:number;sessions:{id:string;type:string;name:string;channels:MediaChannel[];channelCount:number;quality:MediaQualityLevel;rttMs:number|null;lossPercent:number|null;jitterMs?:number|null;partial?:number;missing:number}[]};
+export type TrunkMonitor={state:"up"|"down"|"unknown";history:{at:number;state:string;latencyMs:number|null}[];availability:number|null;knownSamples:number;unknownSamples:number;min:number|null;max:number|null;average:number|null;activeChannels:number|null;peakChannels:number|null;transitions:{at:number;state:string}[];flapping:boolean};
 export interface DiagnosticsSnapshot {
   simulationEnabled?: boolean;
   history: { at: number; ami: number | null; ari: number | null; db: number | null }[];
   amiLatencyMs: number | null;
   ari: { status: Status; websocketStatus: Status | "unknown"; latencyMs: number | null; channels: number | null; bridges: number | null };
-  trunks: { status: Status; sampledAt?: string; rows: { endpoint: string; status: Status; contacts: { status: string; latencyMs: number | null }[] }[] };
+  trunks: { status: Status; sampledAt?: string; rows: { endpoint: string; status: Status; monitor?:TrunkMonitor; contacts: { status: string; latencyMs: number | null }[] }[] };
   media: MediaPage;
   sampledAt: string;
   agent: { status: Status; uptimeSeconds: number };
