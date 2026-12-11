@@ -5,10 +5,11 @@ import { authenticatedAgentFetch } from "./agent.server";
 type Status = "online" | "unavailable";
 type RtcpSample = { at: number; rttMs: number | null; reports: { ssrc: string; fractionLostRaw: number | null; jitterTimestampUnits: number | null; cumulativeLost: number | null }[] };
 export interface DiagnosticsSnapshot {
+  history: { at: number; ami: number | null; ari: number | null; db: number | null }[];
   amiLatencyMs: number | null;
   ari: { status: Status; websocketStatus: Status | "unknown"; latencyMs: number | null; channels: number | null; bridges: number | null };
-  trunks: { status: Status; rows: { endpoint: string; contacts: { status: string; latencyMs: number | null }[] }[] };
-  rtp: { id: string; channel: string; rx: RtcpSample | null; tx: RtcpSample | null }[];
+  trunks: { status: Status; sampledAt?: string; rows: { endpoint: string; status: Status; contacts: { status: string; latencyMs: number | null }[] }[] };
+  rtp: { id: string; linkedid: string; channel: string; rx: RtcpSample | null; tx: RtcpSample | null }[];
   sampledAt: string;
   agent: { status: Status; uptimeSeconds: number };
   system: { hostname: string; cpuPercent: number | null; logicalCpus: number; memoryTotalBytes: number; memoryFreeBytes: number; uptimeSeconds: number; disk: { totalBytes: number; availableBytes: number } | null };

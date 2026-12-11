@@ -1,22 +1,21 @@
 const pool=require("../../config/db");
-const {contacts}=require("./ami-collector");
-// Static contacts may have an empty or non-matching Endpoint field.
-function matchesContact(endpoint, contact) {
-  const name = String(endpoint).trim();
-  if (!name) return false;
-  if (String(contact.endpoint || "").trim() === name) return true;
-  const object = String(contact.object || "").trim();
-  // Asterisk contact object IDs use AOR@@hash; CLI uses AOR/URI.
-  const aor = object.split(/@@|\/|;/, 1)[0];
-  return aor === name + "-aor" || aor === name;
+const {endpointContacts}=require("./ami-collector");
+let pending=null, cached=null;
+async function collect(){
+  const [rows]=await pool.query({sql:"SELECT DISTINCT tronco_pjsip FROM troncos WHERE tronco_pjsip IS NOT NULL LIMIT 1000",timeout:3000});
+  const result=[];
+  for(let i=0;i<rows.length;i+=4){
+    result.push(...await Promise.all(rows.slice(i,i+4).map(async r=>{
+      const endpoint=String(r.tronco_pjsip).trim();
+      try {return {endpoint,status:"online",contacts:await endpointContacts(endpoint)};}
+      catch {return {endpoint,status:"unavailable",contacts:[]};}
+    })));
+  }
+  return {status:"online",rows:result,sampledAt:new Date().toISOString()};
 }
-let pending=null;
 function trunks(){
-  if(!pending) pending=Promise.all([pool.query({sql:"SELECT DISTINCT tronco_pjsip FROM troncos WHERE tronco_pjsip IS NOT NULL",timeout:3000}),contacts()]).then(([[rows],all])=>({status:"online",rows:rows.map(r=>{
-    const endpoint=String(r.tronco_pjsip);
-    const matches=all.filter(c=>matchesContact(endpoint,c));
-    return {endpoint,contacts:matches.map(({status,latencyMs})=>({status,latencyMs}))};
-  })})).catch(()=>({status:"unavailable",rows:[]})).finally(()=>{pending=null;});
+  if(cached && Date.now()-cached.at<60000) return Promise.resolve(cached.value);
+  if(!pending) pending=collect().catch(()=>({status:"unavailable",rows:[]})).then(value=>{cached={at:Date.now(),value};return value;}).finally(()=>{pending=null;});
   let timer;
   return Promise.race([pending,new Promise(resolve=>{timer=setTimeout(()=>resolve({status:"unavailable",rows:[]}),4500);})]).finally(()=>clearTimeout(timer));
 }

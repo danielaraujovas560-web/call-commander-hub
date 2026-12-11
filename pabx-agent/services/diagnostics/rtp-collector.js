@@ -10,6 +10,7 @@ onAmiEvent(raw=>{
   if(!String(e.channel||"").startsWith("PJSIP/")) return;
   const now=Date.now();
   const row=rows.get(id)||{id,channel:String(e.channel),rx:null,tx:null};
+  row.linkedid=String(e.linkedid||row.linkedid||id);
   const reports=[];
   for(let i=0;i<Math.min(numeric(e.reportcount)||0,32);i++){
     reports.push({ssrc:String(e["report"+i+"sourcessrc"]||i),fractionLostRaw:numeric(e["report"+i+"fractionlost"]),jitterTimestampUnits:numeric(e["report"+i+"iajitter"]),cumulativeLost:numeric(e["report"+i+"cumulativelost"])});

@@ -9,6 +9,7 @@ const {trunks}=require("./trunk-collector");
 const {collectAri}=require("./ari-collector");
 const rtp=require("./rtp-collector");
 const TTL = 15000;
+const history = [];
 let cached = null;
 let pending = null;
 let dbPending = null;
@@ -77,7 +78,11 @@ async function collect() {
 async function getSnapshot() {
   if (cached && Date.now() - cached.at < TTL) return cached.value;
   if (!pending) pending = collect().then(value => {
-    cached = { at: Date.now(), value };
+    const at=Date.now();
+    history.push({at,ami:value.amiLatencyMs,ari:value.ari.latencyMs,db:value.database.latencyMs});
+    while(history.length>60 || history[0].at<at-900000) history.shift();
+    value.history=history.slice();
+    cached = { at, value };
     return value;
   }).finally(() => { pending = null; });
   return pending;
