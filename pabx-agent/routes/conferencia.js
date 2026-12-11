@@ -126,6 +126,7 @@ router.post("/conferencias", async (req, res) => {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [tenant, d.nome, d.ramal, TIPO_FIXO, d.max, d.gravar, d.mixing, d.permitir_video, d.ativo],
     );
+    res.locals.adminAudit={resourceId:String(result.insertId)};
     return res.status(201).json({ ok: true, id: result.insertId });
   } catch (e) {
     return erroConferencia(res, e);

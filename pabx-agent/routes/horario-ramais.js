@@ -78,6 +78,7 @@ router.post("/horario-ramais", async (req, res) => {
       );
     }
     await conn.commit();
+    res.locals.adminAudit={resourceId:regraHoraRamalName};
     res.json({ ok: true, regra: regraHoraRamalName });
   } catch (e) {
     await conn.rollback();
@@ -120,6 +121,7 @@ router.put("/horario-ramais/:regra", async (req, res) => {
       [regraHoraRamalName, tenant, regra],
     );
     await conn.commit();
+    res.locals.adminAudit={newResourceId:regraHoraRamalName};
     res.json({ ok: true });
   } catch (e) {
     await conn.rollback();

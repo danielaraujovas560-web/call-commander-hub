@@ -488,6 +488,7 @@ router.post("/integracoes", async (req, res) => {
     await conn.commit();
 
     const integracao = await fetchIntegracaoById(pool, tenantId, integracaoId);
+    res.locals.adminAudit={resourceId:String(integracaoId)};
     return res.status(201).json({ integracao });
   } catch (error) {
     if (conn) await conn.rollback().catch(() => {});

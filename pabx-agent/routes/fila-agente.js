@@ -84,6 +84,7 @@ router.post("/filas/:name/agentes", async (req, res) => {
       [id, tenant, fila.name, iface, sinterface, penalty ?? null, r.nome, r.ramal],
     );
 
+    res.locals.adminAudit={resourceId:String(id)};
     res.json({ ok: true, id });
   } catch (e) {
     res.status(500).json({ error: String(e.message || e) });

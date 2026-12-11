@@ -336,6 +336,7 @@ router.put("/filas/:name", async (req, res) => {
       await amiQueueReloadParameters(newName);
     }
 
+    res.locals.adminAudit={newResourceId:newName};
     res.json({ ok: true, name: newName });
   } catch (e) {
     await conn.rollback();

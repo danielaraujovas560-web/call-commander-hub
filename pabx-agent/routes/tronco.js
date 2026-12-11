@@ -287,6 +287,7 @@ router.put("/troncos/:pjsip", async (req, res) => {
 
     if (precisaReload) amiPjsipReload();
 
+    res.locals.adminAudit={newResourceId:newPjsip};
     res.json({ ok: true, tronco_pjsip: newPjsip });
   } catch (e) {
     await conn.rollback();

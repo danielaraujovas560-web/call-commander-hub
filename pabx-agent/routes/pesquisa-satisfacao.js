@@ -75,6 +75,7 @@ router.post("/pesquisa-satisfacao", async (req, res) => {
       );
     }
     await conn.commit();
+    res.locals.adminAudit={resourceId:String(pesquisaId)};
     res.json({ ok: true, id: pesquisaId });
   } catch (e) {
     await conn.rollback();
