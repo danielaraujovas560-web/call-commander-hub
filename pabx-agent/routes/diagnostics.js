@@ -18,4 +18,14 @@ router.get("/admin/diagnostics", (req, res, next) => {
   catch { res.status(503).json({ error: "Diagnóstico indisponível." }); }
 });
 
+router.post("/admin/diagnostics/alerts/:id/ack", (req,res,next)=>{
+ if(req.authType!=="user"||!req.userId)return res.status(403).json({error:"Acesso negado."});next();
+},requireAdmin,(req,res)=>{
+ res.set("Cache-Control","no-store");
+ const id=Number(req.params.id);
+ if(!Number.isSafeInteger(id)||id<=0)return res.status(400).json({error:"ID inválido."});
+ const monitor=require("../services/diagnostics").alertMonitor;
+ if(!monitor.acknowledge(id,req.userId))return res.status(404).json({error:"Incidente ativo não encontrado."});
+ res.json({ok:true,persistence:monitor.snapshot().persistence});
+});
 module.exports = router;

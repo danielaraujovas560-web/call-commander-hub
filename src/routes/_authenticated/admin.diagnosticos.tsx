@@ -8,7 +8,7 @@ import { AccessDeniedError, AccessDeniedBoundary } from "@/components/access-den
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { getDiagnostics, getDiagnosticSimulation, type DiagnosticsSnapshot } from "@/lib/diagnostics.functions";
+import { getDiagnostics, getDiagnosticSimulation, acknowledgeDiagnosticAlert, type DiagnosticsSnapshot, type AlertsSnapshot } from "@/lib/diagnostics.functions";
 
 export const Route = createFileRoute("/_authenticated/admin/diagnosticos")({
   head: () => ({ meta: [{ title: "Central de Diagnóstico — Painel PABX" }] }),
@@ -138,6 +138,24 @@ function InfrastructurePanel({data,total}:{data:NonNullable<DiagnosticsSnapshot[
  <h3 className="font-medium">Taskprocessors do Asterisk</h3>{data.taskprocessors?<><p className="text-sm">{data.taskprocessors.count} processadores · {data.taskprocessors.queued} pendentes · pico {data.taskprocessors.peak} · {data.taskprocessors.over} no limite superior</p><p className="text-xs text-muted-foreground">Última coleta AMI: {data.taskprocessors.sampledAt?new Date(data.taskprocessors.sampledAt).toLocaleString("pt-BR"):"—"} · Pico histórico informado pelo Asterisk</p>{chart(["queued"],taskHistory)}<details><summary className="cursor-pointer text-sm">Detalhes ({data.taskprocessors.rows.length} de {data.taskprocessors.count} filas)</summary><input className="border rounded bg-background p-2 my-2" placeholder="Pesquisar processador" aria-label="Pesquisar processador" value={taskSearch} onChange={e=>{setTaskSearch(e.target.value);setTaskPage(1);}}/><div className="overflow-x-auto"><table className="w-full text-xs text-left"><thead><tr>{["Processador","Processadas","Pendentes","Pico","Limite superior","Saturação atual"].map(l=><th key={l} className="p-2">{l}</th>)}</tr></thead><tbody>{filtered.slice((currentPage-1)*20,currentPage*20).map(r=><tr key={r.name} className="border-t"><td className="p-2">{r.name}</td><td>{r.processed}</td><td>{r.queued}</td><td>{r.peak}</td><td>{r.high}</td><td>{r.high>0?<Meter value={100*r.queued/r.high}/>: "—"}</td></tr>)}</tbody></table></div><div className="flex items-center gap-3 mt-2"><Button variant="outline" disabled={currentPage<=1} onClick={()=>setTaskPage(currentPage-1)}>Anterior</Button><span className="text-xs">{currentPage} / {pages} · {filtered.length} filas</span><Button variant="outline" disabled={currentPage>=pages} onClick={()=>setTaskPage(currentPage+1)}>Próxima</Button></div></details></>:<p className="text-sm text-muted-foreground">Consulta AMI indisponível.</p>}
  </CardContent></Card>;
 }
+function AlertsPanel({data,stale,refresh}:{data:AlertsSnapshot;stale:boolean;refresh:()=>void}){
+ const [severity,setSeverity]=useState("all"),[status,setStatus]=useState("active"),[search,setSearch]=useState(""),[period,setPeriod]=useState("all"),[page,setPage]=useState(1),[busy,setBusy]=useState<number|null>(null),[error,setError]=useState("");
+ const ack=useServerFn(acknowledgeDiagnosticAlert);
+ const rows=[...data.active,...data.history].filter(r=>(status==="all"||(status==="resolved"?!!r.resolvedAt:!r.resolvedAt))&&(severity==="all"||r.severity===severity)&&(period==="all"||r.startedAt>=Date.now()-Number(period)*86400000)&&(r.label+" "+r.key).toLowerCase().includes(search.toLowerCase())).sort((a,b)=>b.startedAt-a.startedAt);
+ const pages=Math.max(1,Math.ceil(rows.length/20)),current=Math.min(page,pages);
+ const date=(v:number)=>new Date(v).toLocaleString("pt-BR");
+ const acknowledge=async(id:number)=>{setBusy(id);setError("");try{const result=await ack({data:{id}});if(result.persistence!=="online")setError("Reconhecido em memória; persistência indisponível.");refresh();}catch{setError("Não foi possível reconhecer o incidente.");}finally{setBusy(null);}};
+ return <Card><CardHeader><CardTitle className="text-base">Central de alertas</CardTitle></CardHeader><CardContent className="space-y-3">
+ <p className="text-sm">{!data.enabled?"Monitoramento desativado":stale||data.lastErrorAt||!data.sampledAt||Date.now()-data.sampledAt>120000?"Monitoramento sem amostra recente":"Monitoramento ativo em segundo plano"} · SQLite: {data.persistence==="online"?"Disponível":data.persistence==="inactive"?"Inativo":"Indisponível"} </p>
+ {data.sampledAt&&<p className="text-xs text-muted-foreground">Última análise: {date(data.sampledAt)} · Histórico de até 200 incidentes resolvidos / 30 dias.</p>}
+ <div className="grid grid-cols-2 md:grid-cols-4 gap-2">{[["Ativos",data.activeCount],["Críticos (exibidos)",data.active.filter(r=>r.severity==="critical").length],["Atenção (exibidos)",data.active.filter(r=>r.severity==="warning").length],["Resolvidos",data.history.length]].map(([label,value])=><div key={label} className="rounded border p-3"><p className="text-xs text-muted-foreground">{label}</p><p className="text-xl font-semibold">{value}</p></div>)}</div>
+ {data.activeCount>data.active.length&&<p>Exibindo apenas os primeiros {data.active.length} incidentes ativos.</p>}
+ <div className="flex flex-wrap gap-2"><select className="border rounded bg-background p-2" value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}><option value="active">Ativos</option><option value="resolved">Resolvidos</option><option value="all">Todos</option></select><select className="border rounded bg-background p-2" value={severity} onChange={e=>{setSeverity(e.target.value);setPage(1);}}><option value="all">Todas as gravidades</option><option value="critical">Crítico</option><option value="warning">Atenção</option></select><select className="border rounded bg-background p-2" value={period} onChange={e=>{setPeriod(e.target.value);setPage(1);}}><option value="all">Todo período</option><option value="1">Últimas 24h</option><option value="7">Últimos 7 dias</option><option value="30">Últimos 30 dias</option></select><input className="border rounded bg-background p-2" placeholder="Buscar origem" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/></div>
+ {error&&<p role="alert" className="text-destructive">{error}</p>}
+ {!rows.length?<p className="text-muted-foreground">Nenhum incidente neste filtro.</p>:<div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr>{["Incidente","Gravidade","Início","Última leitura / recuperação","Valor / pico","Duração","Reconhecimento"].map(x=><th key={x} className="text-left p-2">{x}</th>)}</tr></thead><tbody>{rows.slice((current-1)*20,current*20).map(r=><tr key={r.id} className="border-t"><td className="p-2">{r.label}</td><td><Badge variant={r.severity==="critical"?"destructive":"secondary"}>{r.severity==="critical"?"Crítico":"Atenção"}</Badge></td><td>{date(r.startedAt)}</td><td>{date(r.resolvedAt??r.lastSeenAt)}</td><td>{r.value.toFixed(2)} / {r.peak.toFixed(2)}</td><td>{duration((r.durationMs??Math.max(0,(data.sampledAt??r.lastSeenAt)-r.startedAt))/1000)}</td><td>{r.acknowledgedAt?date(r.acknowledgedAt):r.resolvedAt?"—":<Button size="sm" variant="outline" disabled={busy!==null||stale} onClick={()=>acknowledge(r.id)}>Reconhecer</Button>}</td></tr>)}</tbody></table></div>}
+ <div className="flex gap-2 items-center"><Button size="sm" variant="outline" disabled={current<=1} onClick={()=>setPage(current-1)}>Anterior</Button><span className="text-xs">{current} / {pages}</span><Button size="sm" variant="outline" disabled={current>=pages} onClick={()=>setPage(current+1)}>Próxima</Button></div>
+ </CardContent></Card>;
+}
 function DiagnosticsPage() {
  const [simulation,setSimulation]=useState(false);
   const [page,setPage]=useState(1),[search,setSearch]=useState(""),[type,setType]=useState("all"),[quality,setQuality]=useState("all");
@@ -159,7 +177,7 @@ function DiagnosticsPage() {
     <div className="space-y-4 p-2 md:p-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div><h1 className="flex items-center gap-2 text-xl font-bold"><Activity className="h-5 w-5" /> Central de Diagnóstico</h1>
-          <p className="text-sm text-muted-foreground">Monitoramento somente leitura · atualização a cada 15 segundos</p></div>
+          <p className="text-sm text-muted-foreground">Monitoramento e reconhecimento de incidentes · atualização a cada 15 segundos</p></div>
         <Button variant="outline" disabled={query.isFetching} onClick={() => query.refetch()}><RefreshCw className="mr-2 h-4 w-4" /> Atualizar</Button>
       </div>
       {query.isLoading && <p className="text-muted-foreground">Coletando métricas…</p>}
@@ -167,6 +185,7 @@ function DiagnosticsPage() {
       {d?.simulationEnabled&&<Button variant="outline" onClick={()=>setSimulation(v=>!v)}>{simulation?"Fechar simulador DEV":"Abrir simulador DEV"}</Button>}
       {simulation&&d?.simulationEnabled&&<SimulationPanel/>}
       {d && <>
+        {d.alerts&&<AlertsPanel data={d.alerts} stale={stale} refresh={()=>{void query.refetch();}}/>}
         <p className="text-xs text-muted-foreground">Host do agente: {d.system.hostname} · Última coleta: {new Date(d.sampledAt).toLocaleString("pt-BR")}</p>
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {cards.map(c => <Card key={c.label}><CardHeader className="pb-2"><CardTitle className="text-sm font-medium">{c.label}</CardTitle></CardHeader><CardContent><p className="text-2xl font-bold">{c.value}</p><p className="text-xs text-muted-foreground">{c.detail}</p><Meter value={c.label==="CPU do host"?d.system.cpuPercent:c.label==="Memória do host"&&d.system.memoryTotalBytes>0?100*(1-d.system.memoryFreeBytes/d.system.memoryTotalBytes):c.label==="Disco /"&&d.system.disk&&d.system.disk.totalBytes>0?100*(1-d.system.disk.availableBytes/d.system.disk.totalBytes):null}/></CardContent></Card>)}

@@ -29,7 +29,7 @@ function observations(s){
  }
  return out;
 }
-function createEngine({confirm=3,maxKeys=10000,maxHistory=200,maxGap=120000}={}){
+function createEngine({confirm=3,maxKeys=10000,maxHistory=200,maxGap=120000,retention=30*86400000}={}){
  const states=new Map(),history=[];let sequence=0,lastAt=null;
  function ingest(rows,now=Date.now()){
  const seen=new Set();
@@ -42,22 +42,27 @@ function createEngine({confirm=3,maxKeys=10000,maxHistory=200,maxGap=120000}={})
  st.at=r.at;
  if(!finite(r.value)){st.count=0;st.level=null;continue;}
  const level=r.value>=r.critical?"critical":r.value>=r.warning?"warning":"normal";
- if(st.level===level)st.count++;else{st.level=level;st.count=1;st.since=r.at;}
+ if(st.level===level){st.count++;st.peak=Math.max(st.peak,r.value);}else{st.level=level;st.count=1;st.since=r.at;st.peak=r.value;}
  if(st.incident){st.incident.lastSeenAt=r.at;st.incident.value=r.value;st.incident.peak=Math.max(st.incident.peak,r.value);}
  if(st.count<confirm)continue;
  if(level==="normal"){if(st.incident){history.unshift({...st.incident,resolvedAt:r.at,durationMs:r.at-st.incident.startedAt});history.length=Math.min(history.length,maxHistory);st.incident=null;}}
- else if(!st.incident)st.incident={id:++sequence,key:r.key,label:r.label,severity:level,startedAt:st.since,confirmedAt:r.at,lastSeenAt:r.at,value:r.value,peak:r.value,threshold:level==="critical"?r.critical:r.warning};
+ else if(!st.incident)st.incident={id:++sequence,key:r.key,label:r.label,severity:level,startedAt:st.since,confirmedAt:r.at,lastSeenAt:r.at,value:r.value,peak:st.peak,threshold:level==="critical"?r.critical:r.warning};
  else{st.incident.severity=level;st.incident.threshold=level==="critical"?r.critical:r.warning;}
  }
  for(const [key,st] of states)if(!seen.has(key)){st.count=0;st.level=null;if(!st.incident&&now-st.at>maxGap)states.delete(key);}
+ for(let j=history.length-1;j>=0;j--)if(history[j].resolvedAt<now-retention)history.splice(j,1);
  lastAt=now;
  }
  function snapshot(){const active=[...states.values()].map(s=>s.incident).filter(Boolean).map(i=>({...i}));return {sampledAt:lastAt,active:active.slice(0,200),activeCount:active.length,history:history.map(i=>({...i}))};}
- return {ingest,snapshot};
+ function exportState(){return {sequence,active:[...states.values()].map(s=>s.incident).filter(Boolean),history:history.slice()};}
+ function restore(saved){if(!saved)return;sequence=saved.sequence||0;for(const incident of saved.active||[])states.set(incident.key,{at:incident.lastSeenAt,count:0,level:null,incident});history.push(...(saved.history||[]).filter(x=>x.resolvedAt>=Date.now()-retention).slice(0,maxHistory));}
+ function acknowledge(id,user,now=Date.now()){const incident=[...states.values()].map(s=>s.incident).find(x=>x?.id===id);if(!incident)return false;if(!incident.acknowledgedAt){incident.acknowledgedAt=now;incident.acknowledgedBy=String(user);}return true;}
+ return {ingest,snapshot,exportState,restore,acknowledge};
 }
-function createMonitor(collect,{interval=30000,engine=createEngine()}={}){
- let timer=null,running=false,enabled=false,lastErrorAt=null;
- async function tick(){if(running||!enabled)return;running=true;try{engine.ingest(observations(await collect()));lastErrorAt=null;}catch{lastErrorAt=Date.now();}finally{running=false;if(enabled){timer=setTimeout(tick,interval);timer.unref?.();}}}
- return {start(){if(enabled)return;enabled=true;timer=setTimeout(tick,interval);timer.unref?.();},stop(){enabled=false;clearTimeout(timer);},snapshot(){return {enabled,lastErrorAt,...engine.snapshot()};}};
+function createMonitor(collect,{interval=30000,engine=createEngine(),storeFactory=null}={}){
+ let timer=null,running=false,enabled=false,lastErrorAt=null,store=null,persistenceError=false;
+ function persist(){if(!storeFactory)return;try{if(!store)throw Error("storage unavailable");store.save(engine.exportState());persistenceError=false;}catch{persistenceError=true;}}
+ async function tick(){if(running||!enabled)return;running=true;try{engine.ingest(observations(await collect()));persist();lastErrorAt=null;}catch{lastErrorAt=Date.now();}finally{running=false;if(enabled){timer=setTimeout(tick,interval);timer.unref?.();}}}
+ return {start(){if(enabled)return;enabled=true;if(storeFactory&&!store){try{store=storeFactory();engine.restore(store.load());}catch{persistenceError=true;}}timer=setTimeout(tick,interval);timer.unref?.();},stop(){enabled=false;clearTimeout(timer);},acknowledge(id,user){if(!enabled||!engine.acknowledge(id,user))return false;persist();return true;},snapshot(){return {enabled,lastErrorAt,persistence:storeFactory?(persistenceError?"unavailable":store?"online":"inactive"):"memory",...engine.snapshot()};}};
 }
 module.exports={observations,createEngine,createMonitor};
