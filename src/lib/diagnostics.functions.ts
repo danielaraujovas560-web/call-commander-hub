@@ -5,8 +5,9 @@ import { authenticatedAgentFetch } from "./agent.server";
 type Status = "online" | "unavailable";
 type RtcpSample = { at: number; rttMs: number | null; reports: { ssrc: string; fractionLostRaw: number | null; jitterTimestampUnits: number | null; cumulativeLost: number | null }[] };
 export type MediaQualityLevel = "unknown"|"excellent"|"good"|"warning"|"poor"|"critical";
-export type MediaChannel = {id:string;linkedid:string;channel:string;endpoint:string;kind:string;rx:RtcpSample|null;tx:RtcpSample|null;rttMs:number|null;lossPercent:number|null;jitterMs:number|null;codec:string|null;clockHz:number|null;quality:MediaQualityLevel};
-export type MediaPage = {summary:{channels:number;counts:Record<MediaQualityLevel,number>;partial:number;averageRtt:number|null;conferences:number;sessions:number;topologyAvailable:boolean};total:number;page:number;pageSize:number;sessions:{id:string;type:string;name:string;channels:MediaChannel[];channelCount:number;quality:MediaQualityLevel;rttMs:number|null;lossPercent:number|null;missing:number}[]};
+export type MediaMetrics = {rxJitterMs:number|null;txJitterMs:number|null;rxLossPercent:number|null;txLossPercent:number|null;rxPackets:number|null;txPackets:number|null;rxLost:number|null;txLost:number|null;rxDelta:number|null;txDelta:number|null;rxmes:number|null;txmes:number|null;hold:boolean|null;directMedia:boolean|null;mediaWarning:"rx"|"tx"|"both"|null};
+export type MediaChannel = {metrics?:MediaMetrics;id:string;linkedid:string;channel:string;endpoint:string;kind:string;rx:RtcpSample|null;tx:RtcpSample|null;rttMs:number|null;lossPercent:number|null;jitterMs:number|null;codec:string|null;clockHz:number|null;quality:MediaQualityLevel};
+export type MediaPage = {summary:{channels:number;counts:Record<MediaQualityLevel,number>;partial:number;averageRtt:number|null;conferences:number;sessions:number;topologyAvailable:boolean};total:number;page:number;pageSize:number;sessions:{id:string;type:string;name:string;channels:MediaChannel[];channelCount:number;quality:MediaQualityLevel;rttMs:number|null;lossPercent:number|null;jitterMs?:number|null;partial?:number;missing:number}[]};
 export interface DiagnosticsSnapshot {
   simulationEnabled?: boolean;
   history: { at: number; ami: number | null; ari: number | null; db: number | null }[];

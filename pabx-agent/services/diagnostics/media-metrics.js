@@ -19,6 +19,6 @@ function derive(r,p,now){
  const stalls=stall?{direction:stall,count:p?.stalls?.direction===stall?p.stalls.count+1:1}:null;
  const max=(...a)=>{const v=a.filter(x=>x!=null);return v.length?Math.max(...v):null;};
  const rxJitter=r.rx>0?r.rxJitter:null,txJitter=r.rtt>0&&r.tx>0?r.txJitter:null;
- return {codec:r.codec,clockHz:clocks[r.codec]??null,rttMs:r.rtt>0?r.rtt:null,jitterMs:max(rxJitter,txJitter),lossPercent:max(rxLoss,txLoss),rxJitterMs:rxJitter,txJitterMs:txJitter,rxLossPercent:rxLoss,txLossPercent:txLoss,rxPackets:r.rx,txPackets:r.tx,rxmes:r.rxmes,txmes:r.txmes,hold:r.hold==="1"?true:r.hold==="0"?false:null,directMedia:r.direct==="(null)"?false:r.direct?true:null,stalls,mediaWarning:stalls?.count>=3?stall:null};
+ return {codec:r.codec,clockHz:clocks[r.codec]??null,rttMs:r.rtt>0?r.rtt:null,jitterMs:max(rxJitter,txJitter),lossPercent:max(rxLoss,txLoss),rxJitterMs:rxJitter,txJitterMs:txJitter,rxLossPercent:rxLoss,txLossPercent:txLoss,rxPackets:r.rx,txPackets:r.tx,rxLost:r.lp,txLost:r.rlp,rxDelta:rx,txDelta:tx,rxmes:r.rxmes,txmes:r.txmes,hold:r.hold==="1"?true:r.hold==="0"?false:null,directMedia:r.direct==="(null)"?false:r.direct?true:null,stalls,mediaWarning:stalls?.count>=3?stall:null};
 }
 module.exports={parseStatus,derive};
