@@ -44,7 +44,14 @@ router.put("/config-geral/:chave", requireAdmin, async (req, res) => {
   if (chave.startsWith("diagnostico.notificacoes") || chave.startsWith("modulos.diagnostico")) return res.status(403).json({error:"Use as configurações administrativas de diagnóstico."});
   const valor = String(req.body.valor);
   try {
-    await pool.query(`UPDATE config_geral SET valor = ? WHERE chave = ?`, [valor, chave]);
+    const conn=await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const [rows]=await conn.query("SELECT valor FROM config_geral WHERE chave=? FOR UPDATE",[chave]);
+      await conn.query("UPDATE config_geral SET valor=? WHERE chave=?",[valor,chave]);
+      await conn.commit();
+      if(rows.length)res.locals.adminAudit={changes:{key:chave,before:rows[0].valor,after:valor}};
+    } catch(e){await conn.rollback();throw e;} finally{conn.release();}
 
     res.json({ success: true });
   } catch (e) {

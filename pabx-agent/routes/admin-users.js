@@ -76,6 +76,7 @@ router.post("/admin/users", requireAdmin, async (req, res) => {
       );
     }
     await conn.commit();
+    res.locals.adminAudit={resourceId:uid};
     res.json({ ok: true, id: uid });
   } catch (e) {
     await conn.rollback();

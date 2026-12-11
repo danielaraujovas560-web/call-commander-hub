@@ -30,6 +30,7 @@ router.post("/admin/tenant-links", requireAdmin, async (req, res) => {
       [randomUUID(), user_id, Number(tenant_id), label || null, is_default ? 1 : 0],
     );
     await conn.commit();
+    res.locals.adminAudit={resourceId:String(user_id),tenantId:Number(tenant_id)};
     res.json({ ok: true });
   } catch (e) {
     await conn.rollback();
@@ -48,6 +49,7 @@ router.delete("/admin/tenant-links", requireAdmin, async (req, res) => {
       user_id,
       Number(tenant_id),
     ]);
+    res.locals.adminAudit={resourceId:String(user_id),tenantId:Number(tenant_id)};
     res.json({ ok: true });
   } catch (e) {
     res.status(500).json({ error: String(e.message || e) });

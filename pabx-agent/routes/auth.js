@@ -5,8 +5,11 @@ const router = express.Router();
 const pool = require("../config/db");
 const requireJwt = require("../middleware/jwt");
 const { JWT_SECRET } = process.env;
+const audit=require("../services/admin-audit-instance");
 
 router.post("/auth/login", async (req, res) => {
+  let authenticated=null;
+  res.once("finish",()=>{void audit.record({action:"auth.login",actorId:authenticated?.id,actorRole:authenticated?.role,status:res.statusCode}).catch(()=>{});});
   const { email, senha } = req.body || {};
   if (!email || !senha) return res.status(400).json({ error: "email e senha obrigatórios" });
   try {
@@ -25,6 +28,7 @@ router.post("/auth/login", async (req, res) => {
     );
     const role = roleRow?.role || "cliente";
     const token = jwt.sign({ sub: String(u.id), role, type: "user" }, JWT_SECRET, { expiresIn: "8h", algorithm: "HS256" });
+    authenticated={id:String(u.id),role};
     res.json({ token, user: { id: u.id, nome: u.nome, email: u.email, role } });
   } catch (e) {
     res.status(500).json({ error: String(e.message || e) });

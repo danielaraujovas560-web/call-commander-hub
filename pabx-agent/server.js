@@ -186,6 +186,8 @@ app.use(authRoutesRamalWeb);
 
 // Tudo para baixo, usa JWT
 app.use(requireJwt);
+app.use(require("./middleware/admin-audit").auditMiddleware(require("./services/admin-audit-instance")));
+app.use(require("./routes/admin-audit"));
 app.use(adminUsersRoutes);
 app.use(adminTenantRoutes);
 app.use(firewall);
@@ -229,6 +231,7 @@ app.use((err, _req, res, _next) => {
 });
 
 const server = app.listen(Number(PORT), () => {
+  void require("./services/admin-audit-instance").init().catch(()=>console.warn("[Audit] MariaDB indisponível; registros poderão falhar."));
   console.log(`[pabx-agent] ouvindo em http://127.0.0.1:${PORT}`);
   void require("./services/diagnostics").notificationService.start().catch(e=>console.error("[Diagnostics] Inicialização indisponível:",e.message));
 });
