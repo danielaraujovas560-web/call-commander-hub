@@ -139,7 +139,6 @@ function ConfigPage() {
             </Card>
           </section>
 
-          <DiagnosticNotificationSettings />
           {/* Módulos */}
           <section className="space-y-3">
             <div className="flex items-center gap-2">
@@ -205,6 +204,7 @@ function ConfigPage() {
               />
             </div>
           </section>
+          <DiagnosticNotificationSettings />
         </div>
       )}
     </div>
