@@ -246,22 +246,16 @@ inicializarFirewallAmi().catch((err) => {
   console.error("[firewall] falha na inicialização:", err.message || err);
 });
 
-const clientesARIInicializados = new WeakSet();
-
-setAriClientHandler(async (ariClient, { reconectado } = {}) => {
-  if (clientesARIInicializados.has(ariClient)) {
-    if (reconectado) {
-      console.log("[BOOT] ARI recuperado; reconstruindo presença e chamadas ativas...");
-      await reconciliarEstadoRamais(ariClient, pool.query.bind(pool));
-      console.log("[BOOT] Estado dos ramais e chamadas reconciliado.");
-    }
-    return;
-  }
-
-  await iniciarMonitor(ariClient, server, pool.query.bind(pool));
-  clientesARIInicializados.add(ariClient);
-  console.log("[BOOT] Monitor de ramais inicializado.");
-});
+const {createReadyHandler}=require("./utils/ari-ready-handler");
+setAriClientHandler(createReadyHandler({
+  initialize:client=>iniciarMonitor(client,server,pool.query.bind(pool)),
+  reconcile:client=>{
+    console.log("[BOOT] ARI recuperado; reconstruindo presença e chamadas ativas...");
+    return reconciliarEstadoRamais(client,pool.query.bind(pool));
+  },
+  onInitialized:()=>console.log("[BOOT] Monitor de ramais inicializado."),
+  onReconciled:()=>console.log("[BOOT] Estado dos ramais e chamadas reconciliado."),
+}));
 
 (async () => {
   try {

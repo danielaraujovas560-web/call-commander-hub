@@ -42,9 +42,11 @@ async function connectARI() {
 
         // O evento WebSocketConnected também é emitido quando o socket
         // recupera a conexão sem trocar o objeto Client.
+        let socketSeen=false;
         novoClient.on("WebSocketConnected", () => {
           if (client && client !== novoClient) return;
           websocketStatus = "online";
+          if(!socketSeen){socketSeen=true;return;}
           logger.info("[ARI] WebSocket reconectado; reconciliando estado dos ramais...");
           notificarClientePronto(novoClient, true);
         });
@@ -71,8 +73,7 @@ async function connectARI() {
           setTimeout(async () => {
             replacementScheduled = false;
             try {
-              const novo = await connectARI();
-              if (novo) await notificarClientePronto(novo, false);
+              await connectARI();
             } catch (reconnectError) {
               logger.error(
                 "[ARI] falha ao substituir cliente após esgotar reconexões:",

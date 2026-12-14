@@ -35,6 +35,7 @@ if (!AMI_USER || !AMI_PASSWORD) {
 
 const ami = new AsteriskManager(Number(AMI_PORT), AMI_HOST, AMI_USER, AMI_PASSWORD, true);
 ami.keepConnected(); // reconecta sozinho se a conexão cair
+const dispatcher=require('./utils/ami-dispatcher').createDispatcher(ami,err=>console.error('[AMI EVENT] Erro no listener:',err));
 
 let _amiConnected = false;
 let _onConnect = null;
@@ -117,7 +118,7 @@ function getEndpointsDeviceState(timeoutMs = 4000) {
     function cleanup() {
       if (settled) return;
       settled = true;
-      ami.removeListener("managerevent", onEvent);
+      unsubscribe();
       clearTimeout(timer);
     }
 
@@ -126,7 +127,7 @@ function getEndpointsDeviceState(timeoutMs = 4000) {
       reject(new Error("Timeout aguardando resposta do AMI (PJSIPShowEndpoints)"));
     }, timeoutMs);
 
-    ami.on("managerevent", onEvent);
+    const unsubscribe=dispatcher.subscribe(onEvent);
 
     ami.action({ action: "PJSIPShowEndpoints", actionid: actionId }, (err) => {
       if (err) {
@@ -247,7 +248,7 @@ const ATTACK_SCAN_EVENTS = new Set([
   "InvalidACL",
 ]);
 
-ami.on("managerevent", async (event) => {
+dispatcher.subscribe(async (event) => {
   const nome = event.event || event.Event;
   if (nome === "ContactStatus") {
     const status = event.contactstatus || event.ContactStatus;
@@ -408,11 +409,7 @@ function onConferenceEvent(callback) {
     }
   };
 
-  ami.on("managerevent", listener);
-
-  return () => {
-    ami.removeListener("managerevent", listener);
-  };
+  return dispatcher.subscribe(listener);
 }
 
 function onCallEvent(callback) {
@@ -430,12 +427,7 @@ function onCallEvent(callback) {
     }
   };
 
-  ami.on("managerevent", listener);
-
-  // Permite remover o listener posteriormente.
-  return () => {
-    ami.removeListener("managerevent", listener);
-  };
+  return dispatcher.subscribe(listener);
 }
 
 function onAmiEvent(callback) {
@@ -451,12 +443,7 @@ function onAmiEvent(callback) {
     }
   };
 
-  ami.on("managerevent", listener);
-
-  // Permite cancelar a inscrição e evitar vazamento de listeners.
-  return () => {
-    ami.removeListener("managerevent", listener);
-  };
+  return dispatcher.subscribe(listener);
 }
 
 module.exports = {
@@ -476,4 +463,5 @@ module.exports = {
   nextActionId,
   onConferenceEvent,
   onAmiEvent,
+  getAmiEventStats:()=>({physicalListeners:ami.listenerCount("managerevent"),subscriptions:dispatcher.count()}),
 };
