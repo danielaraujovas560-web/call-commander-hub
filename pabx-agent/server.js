@@ -230,10 +230,11 @@ app.use((err, _req, res, _next) => {
   res.status(500).json({ error: "internal" });
 });
 
-const server = app.listen(Number(PORT), () => {
+const agentHost=process.env.PABX_AGENT_HOST || (process.env.DIAGNOSTICS_SIMULATION==="true"?"127.0.0.1":"::");
+const server = app.listen(Number(PORT), agentHost, () => {
   void require("./services/admin-audit-instance").init().catch(()=>console.warn("[Audit] MariaDB indisponível; registros poderão falhar."));
   require("./services/audit-retention-instance").start();
-  console.log(`[pabx-agent] ouvindo em http://127.0.0.1:${PORT}`);
+  console.log(`[pabx-agent] ouvindo em ${agentHost}:${PORT}`);
   void require("./services/diagnostics").notificationService.start().catch(e=>console.error("[Diagnostics] Inicialização indisponível:",e.message));
 });
 

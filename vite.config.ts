@@ -46,8 +46,8 @@ export default defineConfig({
     ignoreOutdatedRequests: true,
   },
   server: {
-    host: "::",
+    host: "127.0.0.1",
     port: 8080,
-    allowedHosts: true,
+    allowedHosts: ["pabxvirtualdev.duckdns.org", "pabxvirtual.duckdns.org"],
   },
 });
