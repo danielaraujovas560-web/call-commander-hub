@@ -255,7 +255,7 @@ router.post("/ia", async (req, res) => {
       ],
     );
 
-    const mutation=await prepareMutation(conn,req,"ia.create",result.insertId,{operation:"create"});
+    const mutation=await prepareMutation(conn,req,"ai.create",result.insertId,{operation:"create"});
     await commitMutation(conn,req,res,mutation,{status:201});
     return res.status(201).json({
       mensagem: "Configuração de IA criada com sucesso",
@@ -291,7 +291,7 @@ router.put("/ia/:id", async (req, res) => {
   try {
     conn=await pool.getConnection();
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"ia.update",id,{operation:"update"});
+    const mutation=await prepareMutation(conn,req,"ai.update",id,{operation:"update"});
     const erroValidacao = validarConfiguracaoIA(req.body);
 
     if (erroValidacao) {
@@ -400,7 +400,7 @@ router.delete("/ia/:id", async (req, res) => {
   try {
     conn=await pool.getConnection();
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"ia.delete",id,{operation:"delete"});
+    const mutation=await prepareMutation(conn,req,"ai.delete",id,{operation:"delete"});
     const [result] = await conn.query(
       `
       DELETE FROM ia
