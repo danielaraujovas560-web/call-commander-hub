@@ -28,10 +28,13 @@ async function tenantMiddleware(req, res, next) {
       const requestedTenant =
         req.headers["x-tenant-id"] || req.query?.tenant_id || req.body?.tenant_id;
 
+      // Re-read the role: a demoted admin must not retain tenant privileges via an old JWT.
+      req.role = await require("./admin").getUserRole(req.userId);
       tenantId = await resolveTenantId(req.userId, req.role, requestedTenant);
     }
 
-    req.tenantId = tenantId;
+    if(!Number.isSafeInteger(Number(tenantId))||Number(tenantId)<=0)return res.status(403).json({error:"Tenant inválido."});
+    req.tenantId = Number(tenantId);
     if(req.captureAudit)await req.captureAudit().catch(()=>{});
     next();
   } catch (err) {

@@ -8,7 +8,7 @@ router.get("/admin/audit/status",(req,res,next)=>{if(req.authType!=="user"||!req
 router.get("/admin/audit/export",(req,res,next)=>{if(req.authType!=="user"||!req.userId)return res.status(403).json({error:"Acesso negado."});next();},requireAdmin,async(req,res)=>{
  res.set("Cache-Control","no-store");
  try{res.json(await require("../services/audit-export").exportAudit(audit,req.query,req.query.format));}
- catch(e){res.status(e.status===400||e.status===422?e.status:503).json({error:e.status===400||e.status===422?e.message:"Exportação indisponível ou filtros inválidos."});}
+ catch(e){res.status([400,422,429].includes(e.status)?e.status:503).json({error:[400,422,429].includes(e.status)?e.message:"Exportação indisponível ou filtros inválidos."});}
 });
 const retention=require("../services/audit-retention-instance");
 const userOnly=(req,res,next)=>req.authType==="user"&&req.userId?next():res.status(403).json({error:"Acesso negado."});

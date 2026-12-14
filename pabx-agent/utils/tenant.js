@@ -1,7 +1,8 @@
 const pool = require("../config/db");
 
 async function resolveTenantId(userId, role, override) {
-  if (override != null && override !== "" && !isNaN(Number(override))) {
+  if (override != null && override !== "") {
+    if ((typeof override!=="string"&&typeof override!=="number")||!/^\d+$/.test(String(override))||!Number.isSafeInteger(Number(override))||Number(override)<=0) throw new Error("Tenant inválido.");
     const overrideId = Number(override);
     if (role === "admin") return overrideId;
 

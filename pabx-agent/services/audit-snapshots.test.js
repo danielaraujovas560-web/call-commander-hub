@@ -19,3 +19,5 @@ test("notification diff protects tokens and headers",()=>{
  const d=notificationDiff({telegram:{token:"old",enabled:false},webhook:{headers:{Authorization:"secret"}}},{telegram:{token:"new",enabled:true},webhook:{headers:{Authorization:"secret"}}});
  assert.equal(d.fields.find(f=>f.key==="telegram.token").state,"changed");assert.equal(d.fields.find(f=>f.key==="webhook.headers").state,"unchanged");assert.ok(!JSON.stringify(d).includes("secret"));assert.ok(!JSON.stringify(d).includes('"new"'));
 });
+
+test("transaction rejects incomplete complementary queue snapshot",async()=>{let calls=0;const pool={query:async()=>{if(++calls===1)return [[{name:"fila"}]];throw Error("extra unavailable");}};await assert.rejects(readRow(pool,specFor("queues.update"),"fila",1,{lock:true}),/extra unavailable/);});

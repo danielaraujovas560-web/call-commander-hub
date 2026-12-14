@@ -61,7 +61,7 @@ async function readRow(pool,s,id,tenant,context={}){
  const [rows]=await pool.query({sql:"SELECT "+projection(s)+" FROM "+quote(s.table)+" t"+(s.join||"")+" WHERE "+where.join(" AND ")+" LIMIT 2"+(context.lock?" FOR UPDATE":""),timeout:1500},params);
  if(rows.length>1)return undefined;if(!rows.length)return null;
  const result={...rows[0]};
- for(const e of s.extra||[]){try{const extra=await readRow(pool,e,id,tenant,context);if(extra)Object.assign(result,extra);}catch{}}
+ for(const e of s.extra||[]){try{const extra=await readRow(pool,e,id,tenant,context);if(extra)Object.assign(result,extra);else if(context.lock)throw Error("Projeção complementar indisponível");}catch(err){if(context.lock)throw err;return undefined;}}
  return result;
 }
 function createCapture(pool,{maxPending=16,timeout=1800}={}){

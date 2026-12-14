@@ -1,15 +1,22 @@
-const MAX_RECORDS=1000;
+const MAX_RECORDS=1000,MAX_BYTES=8*1024*1024;
+let activeExports=0;
 const headings=["Data e hora","Responsável","ID do responsável","Perfil","Ação","Tenant","Recurso","Resultado","Erro","Campos enviados (falha)","Comparação","IP de origem","Origem","Navegador / dispositivo"];
 const names={success:"Concluído",failure:"Falha",unchanged:"Sem alteração",observed:"Alteração observada",unverified:"Não confirmado"};
 function row(item){return [item.created_at,item.actor_name||"",item.actor_id||"",item.actor_role||"",item.action,item.tenant_id??"",item.resource_id||"",names[item.outcome]||item.outcome||"",item.error_code||"",(item.attempted||[]).join(", "),item.changes?JSON.stringify(item.changes):"",item.source_ip||"",item.source_kind||"",item.user_agent||""];}
 function csvCell(v){let s=String(v??"");if(/^[\s\uFEFF]*[=+\-@]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
 async function exportAudit(audit,filters,format){
+ if(activeExports>=2)throw Object.assign(Error("Exportações ocupadas. Tente novamente."),{status:429});
+ activeExports++;
+ try{return await buildExport(audit,filters,format);}finally{activeExports--;}
+}
+async function buildExport(audit,filters,format){
  if(!["csv","xlsx"].includes(format))throw Object.assign(Error("Formato inválido"),{status:400});
  const before=await audit.cutoff(),items=[];
- let total=0;
+ let total=0,bytes=0;
  for(let page=1;page<=MAX_RECORDS/100;page++){
   const result=await audit.list({...filters,before,page,limit:100});
-  total=result.total;items.push(...result.items);if(items.length>=total||result.items.length<100)break;
+  total=result.total;if(total>MAX_RECORDS)throw Object.assign(Error("Mais de 1000 registros. Reduza o período ou aplique filtros."),{status:422});
+  for(const item of result.items){bytes+=Buffer.byteLength(JSON.stringify(item),"utf8");if(bytes>MAX_BYTES)throw Object.assign(Error("Arquivo grande demais. Reduza o período."),{status:422});items.push(item);}if(items.length>=total||result.items.length<100)break;
  }
  if(total>MAX_RECORDS)throw Object.assign(Error("Mais de 1000 registros. Reduza o período ou aplique filtros."),{status:422});
  const rows=items.map(row);

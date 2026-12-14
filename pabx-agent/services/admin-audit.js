@@ -35,7 +35,7 @@ function createAudit({pool,dev=process.env.DIAGNOSTICS_SIMULATION==="true",maxPe
  async function insert(conn,e){
   await conn.query("INSERT INTO "+table+" (id,actor_id,actor_role,action,resource_id,tenant_id,http_status,changes_json,actor_name_snapshot,outcome,error_code,attempted_json,source_ip,source_kind,user_agent) VALUES (?,?,?,?,?,?,?,?,(SELECT LEFT(nome,255) FROM profiles WHERE id=? LIMIT 1),?,?,?,?,?,?)",[e.id,e.actorId,e.actorRole,e.action,e.resourceId,e.tenantId,e.status,e.changes?JSON.stringify(e.changes):null,e.actorId,e.outcome,e.errorCode,e.attempted.length?JSON.stringify(e.attempted):null,e.sourceIp,e.sourceKind,e.userAgent]);
  }
- async function recordInTransaction(conn,event){if(!ready)throw Error("Auditoria indisponível");const e=normalize(event);await insert(conn,e);return e.id;}
+ async function recordInTransaction(conn,event){try{if(!ready)throw Error("Auditoria indisponível");const e=normalize(event);await insert(conn,e);return e.id;}catch(err){failed++;throw err;}}
  function committed(){written++;}
  async function record(event){
   if(pending>=maxPending){dropped++;return false;}
@@ -51,7 +51,7 @@ function createAudit({pool,dev=process.env.DIAGNOSTICS_SIMULATION==="true",maxPe
   if(filters.action){if(!actions.has(filters.action))throw Error("Ação inválida");clauses.push("a.action=?");args.push(filters.action);}
   if(filters.resource){const resource=identifier(filters.resource);if(!resource)throw Error("Recurso inválido");clauses.push("a.resource_id=?");args.push(resource);}
   if(filters.actor){const actor=String(filters.actor).trim();if(!actor||actor.length>128)throw Error("Usuário inválido");clauses.push("(a.actor_id=? OR LOCATE(?,COALESCE(a.actor_name_snapshot,p.nome,''))>0 OR (a.action LIKE 'softphone.%' AND a.resource_id=?))");args.push(actor,actor,actor);}
-  if(filters.tenant){const term=String(filters.tenant).trim();if(!term||term.length>128)throw Error("Cliente inválido");clauses.push("(CAST(a.tenant_id AS CHAR)=? OR EXISTS(SELECT 1 FROM clientes c WHERE c.tenant_id=a.tenant_id AND LOCATE(?,c.razao_social)>0))");args.push(term,term);}
+  if(filters.tenant){const term=String(filters.tenant).trim();if(!term||term.length>128)throw Error("Cliente inválido");if(/^\d+$/.test(term)&&Number.isSafeInteger(Number(term))&&Number(term)>0){clauses.push("a.tenant_id=?");args.push(Number(term));}else{clauses.push("EXISTS(SELECT 1 FROM clientes c WHERE c.tenant_id=a.tenant_id AND LOCATE(?,c.razao_social)>0)");args.push(term);}}
   const resolvedOutcome="COALESCE(a.outcome,CASE WHEN a.http_status NOT BETWEEN 200 AND 299 THEN 'failure' WHEN a.action IN ('auth.login','auth.logout','softphone.login','softphone.refresh','softphone.logout') THEN 'success' ELSE 'unverified' END)";
   if(filters.outcome){if(!outcomes.includes(filters.outcome))throw Error("Resultado inválido");clauses.push(resolvedOutcome+"=?");args.push(filters.outcome);}
   const days=filters.days==null?1:Number(filters.days);if(![1,7,30,90].includes(days))throw Error("Período inválido");
