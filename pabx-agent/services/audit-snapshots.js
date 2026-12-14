@@ -22,8 +22,8 @@ const specs={
 };
 const words=s=>s?s.split(" "):[];
 const configFields=["monitorEnabled","notificationsEnabled","minSeverity","events.opened","events.severity","events.resolved","webhook.enabled","webhook.url","webhook.method","webhook.headers","webhook.template","telegram.enabled","telegram.token","telegram.chats","baileys.enabled","baileys.phones"];
-const allowed=new Set([...configFields,...Object.values(specs).flatMap(s=>[...words(s.fields),...words(s.secret),...(s.role?["role"]:[]),...(s.extra||[]).flatMap(e=>words(e.fields))])]);
-const protectedFields=new Set([...Object.values(specs).flatMap(s=>words(s.secret)),"webhook.url","webhook.headers","webhook.template","telegram.token","telegram.chats","baileys.phones"]);
+const allowed=new Set(["membros","quantidade_membros",...configFields,...Object.values(specs).flatMap(s=>[...words(s.fields),...words(s.secret),...(s.role?["role"]:[]),...(s.extra||[]).flatMap(e=>words(e.fields))])]);
+const protectedFields=new Set(["membros",...Object.values(specs).flatMap(s=>words(s.secret)),"webhook.url","webhook.headers","webhook.template","telegram.token","telegram.chats","baileys.phones"]);
 const idOK=v=>typeof v==="string"&&/^[A-Za-z0-9_.:+-]{1,128}$/.test(v);
 const quote=k=>"\x60"+k+"\x60";
 function specFor(action){const [g,op]=action.split(".");return ["create","update","delete","role","limits"].includes(op)?specs[g]||null:null;}
@@ -61,6 +61,17 @@ async function readRow(pool,s,id,tenant,context={}){
  const [rows]=await pool.query({sql:"SELECT "+projection(s)+" FROM "+quote(s.table)+" t"+(s.join||"")+" WHERE "+where.join(" AND ")+" LIMIT 2"+(context.lock?" FOR UPDATE":""),timeout:1500},params);
  if(rows.length>1)return undefined;if(!rows.length)return null;
  const result={...rows[0]};
+ if (s === specs.extension_schedule && context.lock) {
+   const [members] = await pool.query({
+     sql: "SELECT ramal FROM ramais_grupo_horario WHERE tenant_id=? AND regra=? FOR UPDATE",
+     timeout: 1500,
+   }, [tenant, result.regra]);
+   // Compare the complete sorted set in memory. Only count and change state are persisted.
+   result.quantidade_membros = members.length;
+   result.membros = JSON.stringify(members.map(row => row.ramal).sort());
+   if (context.expectedMembers !== undefined && result.membros !== context.expectedMembers)
+     throw Object.assign(new Error("Não foi possível confirmar os membros."), { status: 409 });
+ }
  for(const e of s.extra||[]){try{const extra=await readRow(pool,e,id,tenant,context);if(extra)Object.assign(result,extra);else if(context.lock)throw Error("Projeção complementar indisponível");}catch(err){if(context.lock)throw err;return undefined;}}
  return result;
 }
