@@ -1,3 +1,4 @@
+const { panelUser } = require("../services/audited-write");
 const {prepareMutation,commitMutation,stageMutation,finishMutations}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
@@ -22,7 +23,15 @@ router.get("/regras", async (req, res) => {
   }
 });
 
-router.post("/regras", async (req, res) => {
+async function lockTrunk(conn, tenant, name) {
+  if (typeof name !== "string" || !name.trim()) throw Object.assign(Error("Tronco inválido."), { status: 400 });
+  const [rows] = await conn.query(
+    "SELECT tronco_pjsip FROM troncos WHERE tenant_id=? AND tronco_pjsip=? FOR UPDATE", [tenant, name],
+  );
+  if (!rows.length) throw Object.assign(Error("Tronco não encontrado."), { status: 404 });
+}
+
+router.post("/regras", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
   const {
@@ -48,8 +57,11 @@ router.post("/regras", async (req, res) => {
         "tronco_identifier, tronco_nome, regra_nome, tipo, tipo_ligacao, expressao e expressao_transformada obrigatórios",
     });
   }
+  const conn = await pool.getConnection();
   try {
-    const [rows] = await pool.query(
+    await conn.beginTransaction();
+    await lockTrunk(conn, tenant, tronco_identifier);
+    const [rows] = await conn.query(
       `INSERT INTO regras_troncos (tenant_id, tronco_identifier, nome, tipo, tipo_ligacao, codigo_csp, expressao, expressao_transformada, prioridade)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
@@ -64,13 +76,18 @@ router.post("/regras", async (req, res) => {
         prioridade,
       ],
     );
+    const mutation = await prepareMutation(conn, req, "rules.create", rows.insertId, { operation: "create" });
+    await commitMutation(conn, req, res, mutation);
     res.json({ ok: true, regras: rows });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
+    await conn.rollback();
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Falha ao cadastrar regra." });
+  } finally {
+    conn.release();
   }
 });
 
-router.post("/regras/predefinidas", async (req, res) => {
+router.post("/regras/predefinidas", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   const { tronco_identifier, tipo } = req.body || {};
 
@@ -85,10 +102,10 @@ router.post("/regras/predefinidas", async (req, res) => {
   try {
     await conn.beginTransaction();
 
-    // Descobre o tipo diretamente no banco.
+    await lockTrunk(conn, tenant, tronco_identifier);
     const regras = REGRAS_PREDEFINIDAS[tipo];
 
-    if (!regras?.length) {
+    if (!Array.isArray(regras) || !regras.length) {
       await conn.rollback();
       return res.status(400).json({
         error: "Não existem regras predefinidas para este tipo de tronco",
@@ -111,7 +128,7 @@ router.post("/regras/predefinidas", async (req, res) => {
     }
 
     for (const regra of regras) {
-      await conn.query(
+      const [created] = await conn.query(
         `INSERT INTO regras_troncos (
           tenant_id,
           tronco_identifier,
@@ -135,9 +152,13 @@ router.post("/regras/predefinidas", async (req, res) => {
           regra.prioridade,
         ],
       );
+      const mutation = await prepareMutation(conn, req, "rules.predefined", created.insertId, {
+        operation: "create", specAction: "rules.create",
+      });
+      await stageMutation(conn, req, mutation, { status: 201 });
     }
 
-    await conn.commit();
+    await finishMutations(conn, req, res, regras.length);
 
     return res.status(201).json({
       ok: true,
@@ -148,15 +169,15 @@ router.post("/regras/predefinidas", async (req, res) => {
   } catch (error) {
     await conn.rollback();
 
-    return res.status(500).json({
-      error: String(error.message || error),
+    return res.status(error.status || 500).json({
+      error: error.status ? error.message : "Falha ao cadastrar regras.",
     });
   } finally {
     conn.release();
   }
 });
 
-router.put("/regras/:id", async (req, res) => {
+router.put("/regras/:id", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return res.status(400).json({ error: "TenantId é obrigatório" });
   const id = Number(req.params.id);
@@ -196,7 +217,7 @@ router.put("/regras/:id", async (req, res) => {
   } finally {if(!committed)await conn.rollback();conn.release();}
 });
 
-router.delete("/regras/lote", async (req, res) => {
+router.delete("/regras/lote", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return res.status(401).json({ error: "Tenant não identificado" });
   const { regras_ids, tronco_identifier, tipo } = req.body || {};
@@ -246,7 +267,7 @@ router.delete("/regras/lote", async (req, res) => {
   }
 });
 
-router.delete("/regras/:id", async (req, res) => {
+router.delete("/regras/:id", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return res.status(400).json({ error: "TenantId é obrigatório" });
   const id = Number(req.params.id);

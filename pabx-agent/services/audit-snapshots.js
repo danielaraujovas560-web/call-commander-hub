@@ -18,12 +18,14 @@ const specs={
  audio:{table:"audios",id:"audio_identifier",fields:"audio_identifier moh_name display_name tipo"},
  tenant_blacklist:{table:"blacklist",id:"destino",fields:"destino regra tipo ativo data_hora_desbloqueio",secret:"motivo",composite:true},
  clients:{table:"clientes",id:"id",global:true,fields:"id tenant_id razao_social ativo quantidade_ramais quantidade_filas quantidade_uras",secret:"cnpj email login"},
+ firewall:{table:"firewall_ips",id:"id",global:true,fields:"id ip tipo origem ativo expires_at",secret:"motivo"},
+ tenants:{table:"tenants",id:"id",global:true,fields:"id nome"},
  users:{table:"profiles",id:"id",global:true,fields:"id nome",secret:"email senha_hash",role:true}
 };
 const words=s=>s?s.split(" "):[];
 const configFields=["monitorEnabled","notificationsEnabled","minSeverity","events.opened","events.severity","events.resolved","webhook.enabled","webhook.url","webhook.method","webhook.headers","webhook.template","telegram.enabled","telegram.token","telegram.chats","baileys.enabled","baileys.phones"];
-const allowed=new Set(["configuracao_provedor","membros","quantidade_membros",...configFields,...Object.values(specs).flatMap(s=>[...words(s.fields),...words(s.secret),...(s.role?["role"]:[]),...(s.extra||[]).flatMap(e=>words(e.fields))])]);
-const protectedFields=new Set(["configuracao_provedor","membros",...Object.values(specs).flatMap(s=>words(s.secret)),"webhook.url","webhook.headers","webhook.template","telegram.token","telegram.chats","baileys.phones"]);
+const allowed=new Set(["perguntas","vinculos","configuracao_provedor","membros","quantidade_membros",...configFields,...Object.values(specs).flatMap(s=>[...words(s.fields),...words(s.secret),...(s.role?["role"]:[]),...(s.extra||[]).flatMap(e=>words(e.fields))])]);
+const protectedFields=new Set(["perguntas","vinculos","configuracao_provedor","membros",...Object.values(specs).flatMap(s=>words(s.secret)),"webhook.url","webhook.headers","webhook.template","telegram.token","telegram.chats","baileys.phones"]);
 const idOK=v=>typeof v==="string"&&/^[A-Za-z0-9_.:+-]{1,128}$/.test(v);
 const quote=k=>"\x60"+k+"\x60";
 function specFor(action){const [g,op]=action.split(".");return ["create","update","delete","role","limits"].includes(op)?specs[g]||null:null;}
@@ -55,12 +57,28 @@ function projection(s){return [...words(s.fields).map(k=>"t."+quote(k)+" AS "+qu
 async function readRow(pool,s,id,tenant,context={}){
  if(!idOK(id)||!s.global&&(!Number.isSafeInteger(tenant)||tenant<=0))return undefined;
  const params=[id],where=["t."+quote(s.id)+"=?"];
- if(!s.global){where.push((s.scope||"t.tenant_id")+"=?");params.push(s===specs.queue_members?String(tenant):tenant);}
+ if(!s.global){where.push((s.scope||"t.tenant_id")+"=?");params.push(["filas_agentes","filas","queues"].includes(s.table)?String(tenant):tenant);}
  if(s.parent){if(!idOK(context.parent))return undefined;where.push("t."+quote(s.parent)+"=?");params.push(context.parent);}
  if(s.composite){if(!idOK(context.regra)||!idOK(context.tipo))return undefined;where.push("t.regra=?","t.tipo=?");params.push(context.regra,context.tipo);}
  const [rows]=await pool.query({sql:"SELECT "+projection(s)+" FROM "+quote(s.table)+" t"+(s.join||"")+" WHERE "+where.join(" AND ")+" LIMIT 2"+(context.lock?" FOR UPDATE":""),timeout:1500},params);
  if(rows.length>1)return undefined;if(!rows.length)return null;
  const result={...rows[0]};
+ if (s === specs.surveys && context.lock) {
+   const [questions] = await pool.query({
+     sql: "SELECT id, ordem, audio, max_digit FROM pesquisa_perguntas WHERE id_pesquisa=? ORDER BY ordem,id FOR UPDATE",
+     timeout: 2500,
+   }, [result.id]);
+   result.perguntas = JSON.stringify(questions.map(q => [q.id, q.ordem, q.audio, q.max_digit]));
+   if (context.expectedQuestions && result.perguntas !== context.expectedQuestions)
+     throw Object.assign(Error("Não foi possível confirmar as perguntas."), {status:409});
+ }
+ if (s === specs.users && context.lock) {
+   const [links] = await pool.query({
+     sql: "SELECT tenant_id, is_default, label FROM tenants_link WHERE user_id=? ORDER BY tenant_id FOR UPDATE",
+     timeout: 1500,
+   }, [result.id]);
+   result.vinculos = JSON.stringify(links.map(link => [link.tenant_id, link.is_default, link.label]));
+ }
  if (s === specs.integrations && context.lock) {
    // Never select raw templates, URLs, headers or credentials into an audit snapshot.
    const provider = {

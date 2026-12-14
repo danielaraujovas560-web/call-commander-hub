@@ -1,3 +1,4 @@
+const { auditedWrite, invalid, writeError } = require("../services/audited-write");
 const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
@@ -57,7 +58,7 @@ router.post("/admin/users", requireAdmin, async (req, res) => {
       await conn.rollback();
       return res.status(409).json({ error: "Já existe um usuário com este e-mail." });
     }
-    const uid = crypto.randomUUID();
+    const uid = randomUUID();
     const hash = await bcrypt.hash(password, 10);
     await conn.query("INSERT INTO profiles (id, nome, email, senha_hash) VALUES (?, ?, ?, ?)", [
       uid,
@@ -66,22 +67,28 @@ router.post("/admin/users", requireAdmin, async (req, res) => {
       hash,
     ]);
     await conn.query("INSERT INTO user_roles (id, user_id, role) VALUES (?, ?, ?)", [
-      crypto.randomUUID(),
+      randomUUID(),
       uid,
       role,
     ]);
-    if (tenant_id) {
+    if (tenant_id != null) {
+      if (!Number.isSafeInteger(tenant_id) || tenant_id < 1)
+        throw invalid(400, "Cliente inválido.");
+      const [tenants] = await conn.query("SELECT id FROM tenants WHERE id=? FOR UPDATE", [tenant_id]);
+      if (!tenants.length) throw invalid(404, "Cliente não encontrado.");
       await conn.query(
         "INSERT INTO tenants_link (id, user_id, tenant_id, label, is_default) VALUES (?, ?, ?, ?, 1)",
-        [crypto.randomUUID(), uid, Number(tenant_id), tenant_label || null],
+        [randomUUID(), uid, Number(tenant_id), tenant_label || null],
       );
     }
-    await conn.commit();
-    res.locals.adminAudit={resourceId:uid};
+    const mutation = await prepareMutation(conn, req, "users.create", uid, {
+      operation: "create", context: { auditTenant: tenant_id },
+    });
+    await commitMutation(conn, req, res, mutation);
     res.json({ ok: true, id: uid });
   } catch (e) {
     await conn.rollback();
-    res.status(500).json({ error: String(e.message || e) });
+    return writeError(res, e);
   } finally {
     conn.release();
   }
@@ -89,14 +96,18 @@ router.post("/admin/users", requireAdmin, async (req, res) => {
 
 router.post("/admin/users/:id/delete", requireAdmin, async (req, res) => {
   const userId = req.params.id;
-  if (userId === req.userId) {
+  if (userId.trim().toLowerCase() === String(req.userId).toLowerCase()) {
     return res.status(400).json({ error: "Você não pode remover sua própria conta." });
   }
   try {
-    await pool.query("DELETE FROM profiles WHERE id = ?", [userId]);
+    await auditedWrite(pool, req, res, async conn => {
+      const mutation = await prepareMutation(conn, req, "users.delete", userId, { operation: "delete" });
+      await conn.query("DELETE FROM profiles WHERE id = ?", [userId]);
+      return { mutation };
+    });
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
+    return writeError(res, e);
   }
 });
 
@@ -110,7 +121,7 @@ router.post("/admin/users/:id/role", requireAdmin, async (req, res) => {
     const mutation=await prepareMutation(conn,req,"users.role",userId,{operation:"update"});
     await conn.query("DELETE FROM user_roles WHERE user_id = ?", [userId]);
     await conn.query("INSERT INTO user_roles (id, user_id, role) VALUES (?, ?, ?)", [
-      crypto.randomUUID(),
+      randomUUID(),
       userId,
       role,
     ]);
@@ -153,7 +164,7 @@ router.put("/admin/users/:id", requireAdmin, async (req, res) => {
       if (!["admin", "cliente"].includes(role)) throw new Error("role inválida");
       await conn.query("DELETE FROM user_roles WHERE user_id = ?", [userId]);
       await conn.query("INSERT INTO user_roles (id, user_id, role) VALUES (?, ?, ?)", [
-        crypto.randomUUID(),
+        randomUUID(),
         userId,
         role,
       ]);

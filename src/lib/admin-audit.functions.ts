@@ -27,6 +27,8 @@ export const auditLabels:Record<string,string>={
   "clients.limits": "Limites do cliente",
   "clients.delete": "Cliente excluído",
   "config.update": "Configuração geral",
+  "firewall.apply": "Firewall · Aplicação da regra",
+  "audio.cleanup": "Áudios · Remoção do arquivo",
   "firewall.create": "Regra de firewall incluída",
   "firewall.delete": "Regra de firewall removida",
   "diagnostics.ack": "Reconhecimento de incidente",
@@ -99,7 +101,7 @@ export const auditLabels:Record<string,string>={
   "integrations.delete": "Integrações · Exclusão"
 };
 export const auditResources:Record<string,string>={auth:'Autenticação',softphone:'Softphone',audit:'Auditoria',tenants:'Vínculos / tenants',notifications:'Notificações',diagnostics:'Diagnóstico',recordings:'Gravações',cdr:'CDR',siptrace:'SIP Trace',conferences:'Conferências',users:'Usuários',clients:'Clientes',config:'Configurações',firewall:'Firewall',extensions:'Ramais',queues:'Filas',queue_members:'Agentes de fila',ivrs:'URAs',ivr_options:'Opções de URA',rules:'Regras',extension_schedule:'Horário de ramais',tenant_blacklist:'Blacklist do cliente',integrations:'Integrações',audio:'Áudios',trunks:'Troncos',routing:'Roteamento',schedule:'Horário de atendimento',ai:'IA',voices:'Vozes IA',surveys:'Pesquisa de satisfação'};
-export const auditOperations:Record<string,string>={verify:'Verificação na fila',create:'Criação',update:'Alteração',delete:'Exclusão',bulk_create:'Criação em lote',bulk_delete:'Exclusão em lote',login:'Login',logout:'Logout',refresh:'Renovação de sessão',export:'Exportação',retention:'Política de retenção',upsert:'Cadastro / atualização',read:'Leitura',simulation:'Simulação',access:'Consulta',ai_access:'Consulta de IA',mute:'Controle de áudio',role:'Alteração de perfil',link:'Vínculo',unlink:'Desvínculo',limits:'Alteração de limites',ack:'Reconhecimento',configure:'Configuração',test:'Teste',connect:'Conexão',disconnect:'Desconexão',password:'Redefinição de senha',active:'Ativação / desativação',predefined:'Regras predefinidas',members:'Alteração de membros'};
+export const auditOperations:Record<string,string>={apply:'Aplicação da regra',cleanup:'Remoção do arquivo',verify:'Verificação na fila',create:'Criação',update:'Alteração',delete:'Exclusão',bulk_create:'Criação em lote',bulk_delete:'Exclusão em lote',login:'Login',logout:'Logout',refresh:'Renovação de sessão',export:'Exportação',retention:'Política de retenção',upsert:'Cadastro / atualização',read:'Leitura',simulation:'Simulação',access:'Consulta',ai_access:'Consulta de IA',mute:'Controle de áudio',role:'Alteração de perfil',link:'Vínculo',unlink:'Desvínculo',limits:'Alteração de limites',ack:'Reconhecimento',configure:'Configuração',test:'Teste',connect:'Conexão',disconnect:'Desconexão',password:'Redefinição de senha',active:'Ativação / desativação',predefined:'Regras predefinidas',members:'Alteração de membros'};
 export type AuditFilters={category:string;operation:string;page:number;days:number;action:string;actor:string;tenant:string;resource:string;outcome:string;from:string;to:string};
 export type AuditOutcome="success"|"failure"|"unchanged"|"observed"|"unverified";
 export const auditOutcomeLabels:Record<AuditOutcome,string>={success:"Concluído",failure:"Falha",unchanged:"Sem alteração",observed:"Alteração observada",unverified:"Não confirmado"};

@@ -3,6 +3,7 @@ const {origin}=require("./audit-origin");
 const {specFor,readRow,compare}=require("./audit-snapshots");
 const err=(status,message)=>Object.assign(new Error(message),{status});
 async function prepareMutation(conn,req,action,id,{context={},operation="update",specAction=action}={}){
+ if (req.authType !== "user" || !req.userId) throw err(403,"Acesso restrito a usuários do painel.");
  const spec=specFor(specAction);
  if(!spec)throw Error("Recurso sem projeção de auditoria");
  const tenant=Number(req.tenantId),resourceId=String(id??"");
@@ -18,7 +19,7 @@ async function stageMutation(conn,req,mutation,{newId=mutation.resourceId,contex
  const changes=compare(before,after,{operation,mode:"transactional"});
  if(!changes)throw err(409,"Não foi possível confirmar os campos da operação");
  const user=req.authType==="user"&&req.userId;
- if(user)await audit.recordInTransaction(conn,{...origin(req),action,status,actorId:req.userId,actorRole:req.role,tenantId:spec.global?Number(before?.tenant_id??after?.tenant_id)||null:tenant,resourceId:operation==="create"?String(newId):resourceId,changes,confirmed:true});
+ if(user)await audit.recordInTransaction(conn,{...origin(req),action,status,actorId:req.userId,actorRole:req.role,tenantId:spec.global?Number(context.auditTenant??before?.tenant_id??after?.tenant_id)||null:tenant,resourceId:operation==="create"?String(newId):resourceId,changes,confirmed:true});
  return changes;
 }
 async function finishMutations(conn,req,res,count,{audit=require("./admin-audit-instance")}={}){

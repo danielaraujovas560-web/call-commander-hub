@@ -1,3 +1,5 @@
+const { prepareMutation } = require("../services/audit-transaction");
+const { auditedWrite, writeError } = require("../services/audited-write");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -29,18 +31,23 @@ router.get("/my/tenants", async (req, res) => {
 
 router.post("/tenants", requireAdmin, async (req, res) => {
   const { id, nome } = req.body || {};
-  if (!id || !nome) return res.status(400).json({ error: "id e nome obrigatórios" });
+  const tenant = Number(id);
+  if (!Number.isSafeInteger(tenant) || tenant < 1 || typeof nome !== "string" || !nome.trim())
+    return res.status(400).json({ error: "id e nome obrigatórios" });
   try {
-    await pool.query(
-      `INSERT INTO tenants (id, nome) VALUES (?, ?)
-       ON DUPLICATE KEY UPDATE nome = VALUES(nome)`,
-      [Number(id), String(nome).slice(0, 50)],
-    );
-    res.locals.adminAudit={resourceId:String(id),tenantId:Number(id)};
+    await auditedWrite(pool, req, res, async conn => {
+      const [rows] = await conn.query("SELECT id FROM tenants WHERE id=? FOR UPDATE", [tenant]);
+      const operation = rows.length ? "update" : "create";
+      const mutation = await prepareMutation(conn, req, "tenants.upsert", tenant, {
+        operation, specAction: "tenants." + operation, context: { auditTenant: tenant },
+      });
+      const name = nome.trim().slice(0, 50);
+      if (rows.length) await conn.query("UPDATE tenants SET nome=? WHERE id=?", [name, tenant]);
+      else await conn.query("INSERT INTO tenants (id,nome) VALUES (?,?)", [tenant, name]);
+      return { mutation };
+    });
     res.json({ ok: true });
-  } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
-  }
+  } catch (error) { return writeError(res, error); }
 });
 
 router.get("/tenants", requireAdmin, async (_req, res) => {

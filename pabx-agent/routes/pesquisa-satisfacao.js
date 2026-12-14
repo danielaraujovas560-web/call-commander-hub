@@ -1,8 +1,29 @@
+const { panelUser } = require("../services/audited-write");
 const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
-const slugName = require("../utils/slug");
+async function validateQuestions(conn, tenant, perguntas, before) {
+  const ids = new Set(JSON.parse(before?.perguntas ?? "[]").map(row => row[0]));
+  for (const q of perguntas) {
+    if (q.id != null && !ids.delete(q.id))
+      throw Object.assign(Error("Pergunta duplicada ou não vinculada à pesquisa."), { status: 400 });
+  }
+  const audio = [...new Set(perguntas.map(q => q.audio.trim()))];
+  const [rows] = await conn.query(
+    "SELECT audio_identifier FROM audios WHERE tenant_id=? AND tipo='normal' AND audio_identifier IN (?) FOR UPDATE",
+    [tenant, audio],
+  );
+  const available = new Set(rows.map(row => row.audio_identifier));
+  if (audio.some(id => !available.has(id)))
+    throw Object.assign(Error("Áudio não encontrado para este cliente."), { status: 400 });
+}
+
+function expectQuestions(mutation, perguntas) {
+  mutation.context.expectedQuestions = JSON.stringify(perguntas.map(q =>
+    [q.id, Number(q.ordem), q.audio.trim(), Number(q.max_digit)]
+  ).sort((a,b) => a[1] - b[1]));
+}
 
 function validatePesquisaBody(body) {
   const { nome_pesquisa, quantidade_op, perguntas } = body || {};
@@ -10,13 +31,14 @@ function validatePesquisaBody(body) {
   const qtd = Number(quantidade_op);
   if (!Number.isInteger(qtd) || qtd < 1)
     return "quantidade_op deve ser um número inteiro maior que zero";
+  if (qtd > 1000) return "Máximo de 1000 perguntas";
   if (!Array.isArray(perguntas) || perguntas.length === 0) return "perguntas obrigatórias";
   if (perguntas.length !== qtd) {
     return `quantidade_op (${qtd}) não bate com o número de perguntas enviadas (${perguntas.length})`;
   }
   const ordens = new Set();
   for (const p of perguntas) {
-    if (!p.audio || String(p.audio).trim() === "") return "toda pergunta precisa de um áudio";
+    if (typeof p?.audio !== "string" || !p.audio.trim() || p.audio.trim().length > 100) return "toda pergunta precisa de um áudio";
     const md = Number(p.max_digit);
     if (!Number.isInteger(md) || md < 1)
       return "max_digit deve ser um número inteiro maior que zero";
@@ -52,7 +74,7 @@ router.get("/pesquisa-satisfacao", async (req, res) => {
   }
 });
 
-router.post("/pesquisa-satisfacao", async (req, res) => {
+router.post("/pesquisa-satisfacao", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
   const err = validatePesquisaBody(req.body);
@@ -62,6 +84,7 @@ router.post("/pesquisa-satisfacao", async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    await validateQuestions(conn, tenant, perguntas);
     const [r] = await conn.query(
       `INSERT INTO pesquisa_satisfacao (tenant_id, nome_pesquisa, quantidade_op, ativo)
        VALUES (?, ?, ?, ?)`,
@@ -69,13 +92,15 @@ router.post("/pesquisa-satisfacao", async (req, res) => {
     );
     const pesquisaId = r.insertId;
     for (const p of perguntas) {
-      await conn.query(
+      const [insert] = await conn.query(
         `INSERT INTO pesquisa_perguntas (id_pesquisa, ordem, audio, max_digit)
          VALUES (?, ?, ?, ?)`,
         [pesquisaId, Number(p.ordem), String(p.audio).trim(), Number(p.max_digit)],
       );
+      p.id = insert.insertId;
     }
     const mutation=await prepareMutation(conn,req,"surveys.create",pesquisaId,{operation:"create"});
+    expectQuestions(mutation, perguntas);
     await commitMutation(conn,req,res,mutation);
     res.json({ ok: true, id: pesquisaId });
   } catch (e) {
@@ -86,7 +111,7 @@ router.post("/pesquisa-satisfacao", async (req, res) => {
   }
 });
 
-router.put("/pesquisa-satisfacao/:id", async (req, res) => {
+router.put("/pesquisa-satisfacao/:id", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
   const id = Number(req.params.id);
@@ -98,15 +123,7 @@ router.put("/pesquisa-satisfacao/:id", async (req, res) => {
   try {
     await conn.beginTransaction();
     const mutation=await prepareMutation(conn,req,"surveys.update",id);
-    const [rows] = await conn.query(
-      `SELECT id FROM pesquisa_satisfacao WHERE id = ? AND tenant_id = ?`,
-      [id, tenant],
-    );
-    if (!rows.length) {
-      await conn.rollback();
-      return res.status(404).json({ error: "Pesquisa não encontrada" });
-    }
-
+    await validateQuestions(conn, tenant, perguntas, mutation.before);
     await conn.query(
       `UPDATE pesquisa_satisfacao SET nome_pesquisa = ?, quantidade_op = ?, ativo = ?
         WHERE id = ? AND tenant_id = ?`,
@@ -136,14 +153,16 @@ router.put("/pesquisa-satisfacao/:id", async (req, res) => {
         );
       } else {
         // Se veio sem ID (pergunta nova adicionada no front), faz um INSERT
-        await conn.query(
+        const [insert] = await conn.query(
           `INSERT INTO pesquisa_perguntas (id_pesquisa, ordem, audio, max_digit)
            VALUES (?, ?, ?, ?)`,
           [id, Number(p.ordem), String(p.audio).trim(), Number(p.max_digit)],
         );
+        p.id = insert.insertId;
       }
     }
 
+    expectQuestions(mutation, perguntas);
     await commitMutation(conn,req,res,mutation);
     res.json({ ok: true });
   } catch (e) {
@@ -154,7 +173,7 @@ router.put("/pesquisa-satisfacao/:id", async (req, res) => {
   }
 });
 
-router.delete("/pesquisa-satisfacao/:id", async (req, res) => {
+router.delete("/pesquisa-satisfacao/:id", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
   const id = Number(req.params.id);
