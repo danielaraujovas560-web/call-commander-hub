@@ -38,9 +38,50 @@ function createService({filename=path.join(path.dirname(defaultPath()),"notifica
  let db=null,config=defaults(),worker=null,settingsWorker=null,busy=false;const dirname=path.dirname(filename);
  function init(){if(db)return; if(filename!==":memory:")fs.mkdirSync(dirname,{recursive:true,mode:0o700});db=new DatabaseSync(filename);db.exec("PRAGMA busy_timeout=3000; CREATE TABLE IF NOT EXISTS events (id TEXT PRIMARY KEY,created INTEGER NOT NULL,event TEXT NOT NULL); CREATE TABLE IF NOT EXISTS deliveries (id TEXT PRIMARY KEY,event_id TEXT NOT NULL,channel TEXT NOT NULL,destination TEXT NOT NULL,state TEXT NOT NULL,attempts INTEGER NOT NULL DEFAULT 0,next_at INTEGER NOT NULL,last_error TEXT); CREATE TABLE IF NOT EXISTS event_reads (event_id TEXT NOT NULL,user_id TEXT NOT NULL,PRIMARY KEY(event_id,user_id)); CREATE INDEX IF NOT EXISTS deliveries_due ON deliveries(state,next_at);");if(!baileys)baileys=createNotificationBaileys({root:dirname});}
  function settings(){init();return safeConfig(structuredClone(config));}
- async function refresh(){init();const loaded=await repository.load();const next=defaults();if(loaded.details){const details=loaded.details;for(const key of ["notificationsEnabled","minSeverity","events","webhook","telegram","baileys"])if(details[key]!==undefined)next[key]=details[key];}if(loaded.monitorEnabled!==null)next.monitorEnabled=loaded.monitorEnabled;
- const changed=config.monitorEnabled!==next.monitorEnabled;config=next;if(changed)onMonitorChange(config.monitorEnabled);return settings();}
- async function save(input,onAudit){init();const previous=config;const next=validate(config,input);await repository.save(next);if(onAudit){try{onAudit(require("../audit-snapshots").notificationDiff(previous,next));}catch{}}const changed=config.monitorEnabled!==next.monitorEnabled;config=next;if(!next.notificationsEnabled)db.prepare("UPDATE deliveries SET state='cancelled' WHERE state='pending'").run();if(changed)onMonitorChange(next.monitorEnabled);return settings();}
+ function fromStored(loaded) {
+   const next = defaults();
+   if (loaded.details) {
+     for (const key of ["notificationsEnabled","minSeverity","events","webhook","telegram","baileys"]) {
+       if (loaded.details[key] !== undefined) next[key] = loaded.details[key];
+     }
+   }
+   if (loaded.monitorEnabled !== null) next.monitorEnabled = loaded.monitorEnabled;
+   return next;
+ }
+ async function refresh() {
+   init();
+   const next = fromStored(await repository.load());
+   const changed = config.monitorEnabled !== next.monitorEnabled;
+   config = next;
+   if (changed) onMonitorChange(config.monitorEnabled);
+   return settings();
+ }
+ async function save(input, transaction) {
+   init();
+   let next;
+   if (transaction) {
+     next = await repository.save(null, {
+       merge(previous) {
+         try { return validate(fromStored(previous), input); }
+         catch (error) { throw Object.assign(Error("Configuração inválida."), {status:400}); }
+       },
+       async stage(conn, previous, saved) {
+         const changes = require("../audit-snapshots").notificationDiff(fromStored(previous), saved);
+         if (!changes) throw Error("Projeção indisponível");
+         await transaction.stage(conn, changes);
+       },
+     });
+     transaction.committed();
+   } else {
+     next = validate(config, input);
+     await repository.save(next);
+   }
+   const changed = config.monitorEnabled !== next.monitorEnabled;
+   config = next;
+   if (!next.notificationsEnabled) db.prepare("UPDATE deliveries SET state='cancelled' WHERE state='pending'").run();
+   if (changed) onMonitorChange(next.monitorEnabled);
+   return settings();
+ }
  function baileyState(){init();return baileys.state();}
  async function connect(){init();return baileys.connect();}
  async function disconnect(){init();return baileys.disconnect();}

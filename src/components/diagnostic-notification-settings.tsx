@@ -24,7 +24,7 @@ export function DiagnosticNotificationSettings(){
    let values:Record<string,string>|null|undefined;
    if(clearHeaders)values=null;else if(headers.trim()){const parsed:unknown=JSON.parse(headers);if(!parsed||typeof parsed!=="object"||Array.isArray(parsed)||Object.values(parsed).some(v=>typeof v!=="string"))throw Error("Headers devem ser um objeto JSON de strings.");values=parsed as Record<string,string>;}
    const patch:NotificationUpdate={monitorEnabled:form.monitorEnabled,notificationsEnabled:form.notificationsEnabled,minSeverity:form.minSeverity,events:form.events,webhook:{enabled:form.webhook.enabled,url:form.webhook.url,method:form.webhook.method,template:form.webhook.template,...(values!==undefined?{headers:values}:{})},telegram:{enabled:form.telegram.enabled,chats:form.telegram.chats,...(token.trim()?{token:token.trim()}:{})},baileys:{enabled:form.baileys.enabled,phones:form.baileys.phones}};
-   const result=await save({data:patch});setForm(result);setHeaders("");setToken("");setClearHeaders(false);await reload();toast.success("Configurações de diagnóstico salvas.");
+   const result=await save({data:patch});setForm(result);setHeaders("");setToken("");setClearHeaders(false);await reload();if(result.applicationPending)toast.warning("Configurações salvas no banco. Confira a aplicação no monitor.");else toast.success("Configurações de diagnóstico salvas.");
   }catch(e){toast.error(e instanceof Error?e.message:"Não foi possível salvar.");}finally{setPending(false);}
  }
  async function action(work:()=>Promise<unknown>,success:string){setPending(true);try{await work();toast.success(success);await reload();}catch(e){toast.error(e instanceof Error?e.message:"Operação indisponível.");}finally{setPending(false);}}

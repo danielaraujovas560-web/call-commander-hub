@@ -36,7 +36,31 @@ router.get("/admin/diagnostics/alert-simulation",(req,res,next)=>{if(req.authTyp
 const admin=(req,res,next)=>{if(req.authType!=="user"||!req.userId)return res.status(403).json({error:"Acesso negado."});next();};
 const manager=()=>require("../services/diagnostics");
 router.get("/admin/diagnostics/notification-settings",admin,requireAdmin,async(req,res)=>{res.set("Cache-Control","no-store");try{const svc=manager().notificationService;res.json({...await svc.refresh(),baileysStatus:svc.baileyState()});}catch{res.status(503).json({error:"Configurações indisponíveis."});}});
-router.put("/admin/diagnostics/notification-settings",admin,requireAdmin,async(req,res)=>{res.set("Cache-Control","no-store");try{const svc=manager().notificationService;const saved=await svc.save(req.body,changes=>{res.locals.adminAudit={changes};});res.json(saved);}catch(e){res.status(400).json({error:String(e.message||e).slice(0,120)});}});
+router.put("/admin/diagnostics/notification-settings", admin, requireAdmin, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const audit = require("../services/admin-audit-instance");
+  const { origin } = require("../services/audit-origin");
+  try {
+    const saved = await manager().notificationService.save(req.body, {
+      stage: (conn, changes) => audit.recordInTransaction(conn, {
+        ...origin(req), action: "notifications.configure", actorId: req.userId, actorRole: req.role,
+        status: 200, confirmed: true, changes,
+      }),
+      committed() {
+        res.locals.adminAudit = { auditCommitted: true };
+        audit.committed();
+      },
+    });
+    res.json(saved);
+  } catch (error) {
+    if (res.locals.adminAudit?.auditCommitted) {
+      return res.status(202).json({ ...manager().notificationService.settings(), applicationPending: true });
+    }
+    res.status(error.status === 400 ? 400 : 500).json({
+      error: error.status === 400 ? "Confira os dados de notificação." : "Falha ao salvar notificações.",
+    });
+  }
+});
 router.get("/admin/diagnostics/notifications",admin,requireAdmin,(req,res)=>{res.set("Cache-Control","no-store");try{const svc=manager().notificationService;res.json({...svc.inbox(req.userId),deliveries:svc.history()});}catch{res.status(503).json({error:"Notificações indisponíveis."});}});
 router.post("/admin/diagnostics/notifications/:id/read",admin,requireAdmin,(req,res)=>{res.set("Cache-Control","no-store");if(!/^[0-9a-f-]{36}$/i.test(req.params.id))return res.status(400).json({error:"ID inválido."});if(!manager().notificationService.markRead(req.params.id,req.userId))return res.status(404).json({error:"Notificação não encontrada."});res.locals.adminAudit={confirmed:true};res.json({ok:true});});
 router.post("/admin/diagnostics/notifications/test",admin,requireAdmin,async(req,res)=>{res.set("Cache-Control","no-store");try{const result=await manager().notificationService.testChannel(req.body?.channel);res.json(result);}catch(e){res.status(400).json({error:String(e.message||e).slice(0,160)});}});
