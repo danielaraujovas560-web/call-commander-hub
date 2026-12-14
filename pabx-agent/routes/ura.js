@@ -1,3 +1,4 @@
+const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -261,8 +262,11 @@ router.put("/uras/:ura_identifier", async (req, res) => {
   const { nome, tipo, ia_id, saudacao_ia, audio, max_digits, tentativas, timeout, ativo } =
     req.body || {};
 
+  const conn=await pool.getConnection();let committed=false;
   try {
-    const [current] = await pool.query(
+    await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"ivrs.update",uraIdentifier,{operation:"update"});
+    const [current] = await conn.query(
       `SELECT
           nome,
           tipo,
@@ -330,7 +334,7 @@ router.put("/uras/:ura_identifier", async (req, res) => {
     let newIdentifier = uraIdentifier;
 
     if (nomeMudou) {
-      const [dup] = await pool.query(
+      const [dup] = await conn.query(
         `SELECT ura_identifier
          FROM uras
          WHERE tenant_id = ?
@@ -391,7 +395,7 @@ router.put("/uras/:ura_identifier", async (req, res) => {
     /*
      * Atualiza a URA
      */
-    await pool.query(
+    await conn.query(
       `UPDATE uras
        SET
          nome = ?,
@@ -426,7 +430,7 @@ router.put("/uras/:ura_identifier", async (req, res) => {
      * Se o nome mudou, atualiza o vínculo das opções
      */
     if (nomeMudou) {
-      await pool.query(
+      await conn.query(
         `UPDATE ura_opcoes
          SET ura_identifier = ?
          WHERE ura_identifier = ?`,
@@ -434,16 +438,16 @@ router.put("/uras/:ura_identifier", async (req, res) => {
       );
     }
 
-    res.locals.adminAudit={newResourceId:newIdentifier};
+    await commitMutation(conn,req,res,mutation,{newId:newIdentifier});committed=true;
     res.json({
       ok: true,
       ura_identifier: newIdentifier,
     });
   } catch (e) {
-    res.status(500).json({
+    res.status(e.status||500).json({
       error: String(e.message || e),
     });
-  }
+  } finally {if(!committed)await conn.rollback();conn.release();}
 });
 
 router.delete("/uras/:ura_identifier", async (req, res) => {
@@ -452,26 +456,30 @@ router.delete("/uras/:ura_identifier", async (req, res) => {
 
   const uraIdentifier = req.params.ura_identifier;
 
+  const conn=await pool.getConnection();let committed=false;
   try {
-    await pool.query(
+    await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"ivrs.delete",uraIdentifier,{operation:"delete"});
+    await conn.query(
       `DELETE FROM ura_opcoes
        WHERE ura_identifier = ?`,
       [uraIdentifier],
     );
 
-    await pool.query(
+    await conn.query(
       `DELETE FROM uras
        WHERE ura_identifier = ?
          AND tenant_id = ?`,
       [uraIdentifier, tenant],
     );
 
+    await commitMutation(conn,req,res,mutation);committed=true;
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({
+    res.status(e.status||500).json({
       error: String(e.message || e),
     });
-  }
+  } finally {if(!committed)await conn.rollback();conn.release();}
 });
 
 router.put("/uras/:ura_identifier/ativo", async (req, res) => {
@@ -481,15 +489,15 @@ router.put("/uras/:ura_identifier/ativo", async (req, res) => {
   const uraIdentifier = req.params.ura_identifier;
   const { ativo } = req.body || {};
 
-  if (!uraIdentifier) return;
+  if (!uraIdentifier||![true,false,0,1].includes(ativo)) return res.status(400).json({error:"Informe a URA e um estado válido."});
 
   try {
     const conn=await pool.getConnection();
-    try{await conn.beginTransaction();const [before]=await conn.query("SELECT ativo FROM uras WHERE ura_identifier=? AND tenant_id=? FOR UPDATE",[uraIdentifier,tenant]);await conn.query("UPDATE uras SET ativo=? WHERE ura_identifier=? AND tenant_id=?",[ativo,uraIdentifier,tenant]);const [after]=await conn.query("SELECT ativo FROM uras WHERE ura_identifier=? AND tenant_id=?",[uraIdentifier,tenant]);await conn.commit();if(before.length&&after.length)res.locals.adminAudit={changes:{key:"ativo",before:before[0].ativo,after:after[0].ativo}};}catch(e){await conn.rollback();throw e;}finally{conn.release();}
+    try{await conn.beginTransaction();const mutation=await prepareMutation(conn,req,"ivrs.active",uraIdentifier,{specAction:"ivrs.update"});await conn.query("UPDATE uras SET ativo=? WHERE ura_identifier=? AND tenant_id=?",[ativo?1:0,uraIdentifier,tenant]);await commitMutation(conn,req,res,mutation);}catch(e){await conn.rollback();throw e;}finally{conn.release();}
 
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({
+    res.status(e.status||500).json({
       error: String(e.message || e),
     });
   }

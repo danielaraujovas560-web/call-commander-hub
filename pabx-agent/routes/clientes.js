@@ -1,3 +1,4 @@
+const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -77,23 +78,19 @@ router.put("/clientes/:id", requireAdmin, async (req, res) => {
   if (ativo !== undefined) {
     const novoAtivo = ativo ? 1 : 0;
 
-    const [rows] = await pool.query("SELECT ativo FROM clientes WHERE id = ?", [req.params.id]);
-
-    if (rows.length > 0) {
-      const ativoAtual = Number(rows[0].ativo);
-      if (ativoAtual !== novoAtivo) {
-        mudouAtivo = true;
-      }
-    }
     sets.push("ativo = ?");
     vals.push(novoAtivo);
   }
-  if (!sets.length) return res.json({ ok: true });
+  const conn=await pool.getConnection();
   try {
-    await pool.query(`UPDATE clientes SET ${sets.join(", ")} WHERE id = ?`, [
+    await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"clients.update",req.params.id);
+    mudouAtivo=ativo!==undefined&&Number(mutation.before.ativo)!==(ativo?1:0);
+    if(sets.length)await conn.query(`UPDATE clientes SET ${sets.join(", ")} WHERE id = ?`, [
       ...vals,
       req.params.id,
     ]);
+    await commitMutation(conn,req,res,mutation);
 
     if (mudouAtivo) {
       amiPjsipReload();
@@ -101,8 +98,9 @@ router.put("/clientes/:id", requireAdmin, async (req, res) => {
 
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
-  }
+    await conn.rollback();
+    res.status(e.status||500).json({ error: String(e.message || e) });
+  } finally {conn.release();}
 });
 
 router.put("/clientes/:id/configuracoes", requireAdmin, async (req, res) => {
@@ -121,17 +119,22 @@ router.put("/clientes/:id/configuracoes", requireAdmin, async (req, res) => {
     sets.push("quantidade_uras = ?");
     vals.push(quantidade_uras);
   }
-  if (!sets.length) return res.json({ ok: true });
+  const conn=await pool.getConnection();
   try {
-    await pool.query(`UPDATE clientes SET ${sets.join(", ")} WHERE id = ?`, [
+    await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"clients.limits",req.params.id);
+    
+    if(sets.length)await conn.query(`UPDATE clientes SET ${sets.join(", ")} WHERE id = ?`, [
       ...vals,
       req.params.id,
     ]);
+    await commitMutation(conn,req,res,mutation);
 
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
-  }
+    await conn.rollback();
+    res.status(e.status||500).json({ error: String(e.message || e) });
+  } finally {conn.release();}
 });
 
 router.delete("/clientes/:id", requireAdmin, async (req, res) => {

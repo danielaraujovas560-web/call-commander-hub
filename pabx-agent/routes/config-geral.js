@@ -42,15 +42,22 @@ router.get("/config-geral", async (req, res) => {
 router.put("/config-geral/:chave", requireAdmin, async (req, res) => {
   const chave = req.params.chave;
   if (chave.startsWith("diagnostico.notificacoes") || chave.startsWith("modulos.diagnostico")) return res.status(403).json({error:"Use as configurações administrativas de diagnóstico."});
+  if(req.body?.valor===undefined||req.body.valor===null)return res.status(400).json({error:"Informe o valor da configuração."});
   const valor = String(req.body.valor);
   try {
     const conn=await pool.getConnection();
     try {
       await conn.beginTransaction();
       const [rows]=await conn.query("SELECT valor FROM config_geral WHERE chave=? FOR UPDATE",[chave]);
+      if(!rows.length){await conn.rollback();return res.status(404).json({error:"Configuração não encontrada."});}
       await conn.query("UPDATE config_geral SET valor=? WHERE chave=?",[valor,chave]);
+      const [after]=await conn.query("SELECT valor FROM config_geral WHERE chave=? FOR UPDATE",[chave]);
+      if(after.length!==1||String(after[0].valor)!==valor){await conn.rollback();return res.status(409).json({error:"Não foi possível confirmar a configuração gravada."});}
+      const audit=require("../services/admin-audit-instance");
+      const user=req.authType==="user"&&req.userId;
+      if(user)await audit.recordInTransaction(conn,{action:"config.update",actorId:req.userId,actorRole:req.role,status:200,resourceId:chave,confirmed:true,noChange:String(rows[0].valor)===String(after[0].valor),changes:{key:chave,before:rows[0].valor,after:after[0].valor}});
       await conn.commit();
-      if(rows.length)res.locals.adminAudit={changes:{key:chave,before:rows[0].valor,after:valor}};
+      if(user){audit.committed();res.locals.adminAudit={auditCommitted:true};}
     } catch(e){await conn.rollback();throw e;} finally{conn.release();}
 
     res.json({ success: true });

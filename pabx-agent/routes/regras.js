@@ -1,3 +1,4 @@
+const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -169,8 +170,11 @@ router.put("/regras/:id", async (req, res) => {
     expressao_transformada,
     prioridade,
   } = req.body || {};
+  const conn=await pool.getConnection();let committed=false;
   try {
-    const [rows] = await pool.query(
+    await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"rules.update",id,{operation:"update"});
+    const [rows] = await conn.query(
       `UPDATE regras_troncos SET nome = ?, tipo = ?, tipo_ligacao = ?, codigo_csp = ?, expressao = ?, expressao_transformada = ?, prioridade = ?
        WHERE id = ? AND tenant_id = ?`,
       [
@@ -185,10 +189,11 @@ router.put("/regras/:id", async (req, res) => {
         tenant,
       ],
     );
+    await commitMutation(conn,req,res,mutation);committed=true;
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
-  }
+    res.status(e.status||500).json({ error: String(e.message || e) });
+  } finally {if(!committed)await conn.rollback();conn.release();}
 });
 
 router.delete("/regras/lote", async (req, res) => {
@@ -242,17 +247,21 @@ router.delete("/regras/:id", async (req, res) => {
   if (!tenant) return res.status(400).json({ error: "TenantId é obrigatório" });
   const id = Number(req.params.id);
   if (!id) return res.status(400).json({ error: "id é obrigatório" });
+  const conn=await pool.getConnection();let committed=false;
   try {
-    const [rows] = await pool.query(`DELETE FROM regras_troncos WHERE id = ? AND tenant_id = ?`, [
+    await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"rules.delete",id,{operation:"delete"});
+    const [rows] = await conn.query(`DELETE FROM regras_troncos WHERE id = ? AND tenant_id = ?`, [
       id,
       tenant,
     ]);
 
     if (rows.affectedRows === 0) return res.status(404).json({ error: "Regra não encontrada" });
+    await commitMutation(conn,req,res,mutation);committed=true;
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
-  }
+    res.status(e.status||500).json({ error: String(e.message || e) });
+  } finally {if(!committed)await conn.rollback();conn.release();}
 });
 
 module.exports = router;
