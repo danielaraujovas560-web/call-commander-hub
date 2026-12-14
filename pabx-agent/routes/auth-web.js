@@ -1,3 +1,4 @@
+const {origin}=require("../services/audit-origin");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -5,10 +6,10 @@ const { randomBytes, createHash } = require("crypto");
 const { WSS_URL, SIP_PORT } = process.env;
 const { gerarTokenRamal } = require("../utils/ramal-jwt");
 const audit=require("../services/admin-audit-instance");
-function track(res,action){const identity={};res.once("finish",()=>{void audit.record({action,resourceId:identity.resourceId,tenantId:identity.tenantId,status:res.statusCode}).catch(()=>{});});return identity;}
+function track(req,res,action){const identity={};res.once("finish",()=>{void audit.record({...origin(req),action,resourceId:identity.resourceId,tenantId:identity.tenantId,status:res.statusCode}).catch(()=>{});});return identity;}
 
 router.post("/ramal-auth/login", async (req, res) => {
-  const auditIdentity=track(res,"softphone.login");
+  const auditIdentity=track(req,res,"softphone.login");
   const { endpoint_id, senha } = req.body || {};
   if (!endpoint_id || !senha)
     return res.status(400).json({ error: "endpoint_id e senha obrigatórios" });
@@ -56,7 +57,7 @@ router.post("/ramal-auth/login", async (req, res) => {
 });
 
 router.post("/ramal-auth/refresh", async (req, res) => {
-  const auditIdentity=track(res,"softphone.refresh");
+  const auditIdentity=track(req,res,"softphone.refresh");
   const { refreshToken } = req.body || {};
 
   if (!refreshToken) return res.status(401).json({ error: "refreshToken obrigatório" });
@@ -168,7 +169,7 @@ router.post("/ramal-auth/refresh", async (req, res) => {
 });
 
 router.post("/ramal-auth/logout", async (req, res) => {
-  const auditIdentity=track(res,"softphone.logout");
+  const auditIdentity=track(req,res,"softphone.logout");
   const { refreshToken } = req.body || {};
 
   if (!refreshToken) {

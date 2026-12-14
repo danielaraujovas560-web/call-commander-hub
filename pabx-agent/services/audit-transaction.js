@@ -1,3 +1,4 @@
+const {origin}=require("./audit-origin");
 // These helpers run on the SAME connection/transaction as the domain write.
 const {specFor,readRow,compare}=require("./audit-snapshots");
 const err=(status,message)=>Object.assign(new Error(message),{status});
@@ -17,7 +18,7 @@ async function stageMutation(conn,req,mutation,{newId=mutation.resourceId,contex
  const changes=compare(before,after,{operation,mode:"transactional"});
  if(!changes)throw err(409,"Não foi possível confirmar os campos da operação");
  const user=req.authType==="user"&&req.userId;
- if(user)await audit.recordInTransaction(conn,{action,status,actorId:req.userId,actorRole:req.role,tenantId:spec.global?Number(before?.tenant_id??after?.tenant_id)||null:tenant,resourceId:operation==="create"?String(newId):resourceId,changes,confirmed:true});
+ if(user)await audit.recordInTransaction(conn,{...origin(req),action,status,actorId:req.userId,actorRole:req.role,tenantId:spec.global?Number(before?.tenant_id??after?.tenant_id)||null:tenant,resourceId:operation==="create"?String(newId):resourceId,changes,confirmed:true});
  return changes;
 }
 async function finishMutations(conn,req,res,count,{audit=require("./admin-audit-instance")}={}){

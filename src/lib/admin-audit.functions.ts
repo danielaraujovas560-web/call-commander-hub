@@ -105,7 +105,7 @@ export const auditErrorLabels:Record<string,string>={validation:"Dados obrigató
 export type AuditValue=string|number|boolean|null;
 export type AuditField={key:string;before:AuditValue;after:AuditValue;state:"added"|"removed"|"changed"|"unchanged";protected:boolean};
 export type AuditChanges={key:string;before:AuditValue;after:AuditValue}|{mode:"observed"|"configuration"|"transactional";fields:AuditField[]};
-export type AuditItem={id:string;created_at:string;actor_id:string|null;actor_name:string|null;actor_role:string|null;action:string;resource_id:string|null;tenant_id:number|null;client_name?:string|null;http_status:number;outcome:AuditOutcome;error_code:string|null;attempted:string[];changes:AuditChanges|null};
+export type AuditItem={id:string;created_at:string;actor_id:string|null;actor_name:string|null;actor_role:string|null;action:string;resource_id:string|null;tenant_id:number|null;client_name?:string|null;source_ip?:string|null;source_kind?:string|null;user_agent?:string|null;http_status:number;outcome:AuditOutcome;error_code:string|null;attempted:string[];changes:AuditChanges|null};
 export type AuditPage={page:number;limit:number;total:number;items:AuditItem[];status:{ready:boolean;pending:number;written:number;failed:number;dropped:number;environment:string}};
 export const getAdminAudit=createServerFn({method:"GET"}).middleware([requireAuth]).validator((data:AuditFilters)=>data).handler(async({context,data})=>{
  if(context.role!=="admin")throw Error("Acesso restrito.");
@@ -113,7 +113,7 @@ export const getAdminAudit=createServerFn({method:"GET"}).middleware([requireAut
  return authenticatedAgentFetch<AuditPage>(context,"/admin/audit?"+params);
 });
 
-function auditParams(data:AuditFilters){const params=new URLSearchParams({page:String(data.page),days:String(data.days||7),limit:"50"});for(const key of ["action","category","operation","actor","tenant","resource","outcome","from","to"] as const){if(data[key])params.set(key,data[key].trim());}return params;}
+function auditParams(data:AuditFilters){const params=new URLSearchParams({page:String(data.page),days:String(data.days||1),limit:"50"});for(const key of ["action","category","operation","actor","tenant","resource","outcome","from","to"] as const){if(data[key])params.set(key,data[key].trim());}return params;}
 export const exportAdminAudit=createServerFn({method:"GET"}).middleware([requireAuth]).validator((data:{filters:AuditFilters;format:"csv"|"xlsx"})=>data).handler(async({context,data})=>{
  if(context.role!=="admin")throw Error("Acesso restrito.");
  const params=auditParams(data.filters);params.set("format",data.format);

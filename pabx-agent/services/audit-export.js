@@ -1,7 +1,7 @@
 const MAX_RECORDS=1000;
-const headings=["Data e hora","Responsável","ID do responsável","Perfil","Ação","Tenant","Recurso","Resultado","Erro","Campos enviados (falha)","Comparação"];
+const headings=["Data e hora","Responsável","ID do responsável","Perfil","Ação","Tenant","Recurso","Resultado","Erro","Campos enviados (falha)","Comparação","IP de origem","Origem","Navegador / dispositivo"];
 const names={success:"Concluído",failure:"Falha",unchanged:"Sem alteração",observed:"Alteração observada",unverified:"Não confirmado"};
-function row(item){return [item.created_at,item.actor_name||"",item.actor_id||"",item.actor_role||"",item.action,item.tenant_id??"",item.resource_id||"",names[item.outcome]||item.outcome||"",item.error_code||"",(item.attempted||[]).join(", "),item.changes?JSON.stringify(item.changes):""];}
+function row(item){return [item.created_at,item.actor_name||"",item.actor_id||"",item.actor_role||"",item.action,item.tenant_id??"",item.resource_id||"",names[item.outcome]||item.outcome||"",item.error_code||"",(item.attempted||[]).join(", "),item.changes?JSON.stringify(item.changes):"",item.source_ip||"",item.source_kind||"",item.user_agent||""];}
 function csvCell(v){let s=String(v??"");if(/^[\s\uFEFF]*[=+\-@]/.test(s)||/^[\t\r\n]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"';}
 async function exportAudit(audit,filters,format){
  if(!["csv","xlsx"].includes(format))throw Object.assign(Error("Formato inválido"),{status:400});
@@ -17,9 +17,9 @@ async function exportAudit(audit,filters,format){
  if(format==="csv")buffer=Buffer.from("\uFEFF"+[headings,...rows].map(r=>r.map(csvCell).join(";")).join("\r\n"),"utf8");
  else{
   const ExcelJS=require("exceljs"),book=new ExcelJS.Workbook(),sheet=book.addWorksheet("Auditoria");
-  sheet.columns=headings.map((header,i)=>({header,key:String(i),width:[22,28,40,15,30,12,25,24,22,35,65][i]}));
+  sheet.columns=headings.map((header,i)=>({header,key:String(i),width:[22,28,40,15,30,12,25,24,22,35,65,24,24,60][i]}));
   sheet.getRow(1).font={bold:true,color:{argb:"FFFFFFFF"}};sheet.getRow(1).fill={type:"pattern",pattern:"solid",fgColor:{argb:"FF1E293B"}};
-  sheet.views=[{state:"frozen",ySplit:1}];sheet.autoFilter={from:"A1",to:"K1"};
+  sheet.views=[{state:"frozen",ySplit:1}];sheet.autoFilter={from:"A1",to:"N1"};
   rows.forEach(r=>sheet.addRow(r.map(v=>typeof v==="string"?v.slice(0,32767):v)));
   buffer=Buffer.from(await book.xlsx.writeBuffer());
  }

@@ -1,5 +1,12 @@
 import process from "node:process";
 import { createHash, createHmac } from "node:crypto";
+import { isIP } from "node:net";
+import { getRequest } from "@tanstack/react-start/server";
+
+// Only enable the configured header when the ingress overwrites it and direct access is blocked.
+function auditHeaders(secret:string,method:string,path:string):Record<string,string>{
+ try{const req=getRequest();if(!req)return {};const configured=process.env.AUDIT_TRUSTED_IP_HEADER?.toLowerCase();const raw=configured?req.headers.get(configured)?.trim():undefined;const ip=raw&&isIP(raw)?raw:"";const agent=(req.headers.get("user-agent")||"").replace(/[\x00-\x1f\x7f]/g,"").slice(0,512);const ts=String(Math.floor(Date.now()/1000));const sig=createHmac("sha256",secret).update(JSON.stringify([ts,method,path,ip,agent])).digest("hex");return {"X-Audit-Timestamp":ts,"X-Audit-IP":ip,"X-Audit-Agent":agent,"X-Audit-Signature":sig};}catch{return {};}
+}
 
 // HMAC-signed client for talking to the user's PABX mini-agent.
 // Server-only — never import from client code.
@@ -48,6 +55,7 @@ export async function agentFetch<T = unknown>(
   const headers: Record<string, string> = {
     "X-Timestamp": timestamp,
     "X-Signature": signature,
+    ...auditHeaders(secret,method,fullPath),
     "Content-Type": "application/json",
   };
   if (options.tenantId != null) headers["X-Tenant-Id"] = String(options.tenantId);
@@ -108,6 +116,7 @@ export async function agentDownload(
   const headers: Record<string, string> = {
     "X-Timestamp": timestamp,
     "X-Signature": signature,
+    ...auditHeaders(secret,method,fullPath),
   };
 
   if (options.tenantId != null) {

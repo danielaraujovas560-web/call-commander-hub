@@ -1,3 +1,4 @@
+const {origin}=require("../services/audit-origin");
 const express = require("express");
 const bcrypt = require("bcryptjs");
 const jwt = require("jsonwebtoken");
@@ -9,7 +10,7 @@ const audit=require("../services/admin-audit-instance");
 
 router.post("/auth/login", async (req, res) => {
   let authenticated=null;
-  res.once("finish",()=>{void audit.record({action:"auth.login",actorId:authenticated?.id,actorRole:authenticated?.role,status:res.statusCode}).catch(()=>{});});
+  res.once("finish",()=>{void audit.record({...origin(req),action:"auth.login",actorId:authenticated?.id,actorRole:authenticated?.role,status:res.statusCode}).catch(()=>{});});
   const { email, senha } = req.body || {};
   if (!email || !senha) return res.status(400).json({ error: "email e senha obrigatórios" });
   try {
@@ -37,7 +38,7 @@ router.post("/auth/login", async (req, res) => {
 
 router.post("/auth/logout",requireJwt,(req,res)=>{
  if(req.authType!=="user"||!req.userId)return res.status(403).json({error:"Acesso negado."});
- res.once("finish",()=>{void audit.record({action:"auth.logout",actorId:req.userId,actorRole:req.role,status:res.statusCode}).catch(()=>{});});
+ res.once("finish",()=>{void audit.record({...origin(req),action:"auth.logout",actorId:req.userId,actorRole:req.role,status:res.statusCode}).catch(()=>{});});
  res.json({ok:true});
 });
 

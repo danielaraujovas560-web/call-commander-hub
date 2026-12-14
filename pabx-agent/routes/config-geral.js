@@ -1,3 +1,4 @@
+const {origin}=require("../services/audit-origin");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -55,7 +56,7 @@ router.put("/config-geral/:chave", requireAdmin, async (req, res) => {
       if(after.length!==1||String(after[0].valor)!==valor){await conn.rollback();return res.status(409).json({error:"Não foi possível confirmar a configuração gravada."});}
       const audit=require("../services/admin-audit-instance");
       const user=req.authType==="user"&&req.userId;
-      if(user)await audit.recordInTransaction(conn,{action:"config.update",actorId:req.userId,actorRole:req.role,status:200,resourceId:chave,confirmed:true,noChange:String(rows[0].valor)===String(after[0].valor),changes:{key:chave,before:rows[0].valor,after:after[0].valor}});
+      if(user)await audit.recordInTransaction(conn,{...origin(req),action:"config.update",actorId:req.userId,actorRole:req.role,status:200,resourceId:chave,confirmed:true,noChange:String(rows[0].valor)===String(after[0].valor),changes:{key:chave,before:rows[0].valor,after:after[0].valor}});
       await conn.commit();
       if(user){audit.committed();res.locals.adminAudit={auditCommitted:true};}
     } catch(e){await conn.rollback();throw e;} finally{conn.release();}

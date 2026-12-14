@@ -1,3 +1,4 @@
+const {origin}=require("../services/audit-origin");
 // Explicit allowlist: no raw URLs, headers, request bodies, or response payloads are persisted.
 const {specFor,createCapture,compare}=require("../services/audit-snapshots");
 const {attemptedFields}=require("../services/audit-outcome");
@@ -55,7 +56,7 @@ function auditMiddleware(audit,{pool}={}){
      else if(operation==="delete"&&before&&after===null)changes=compare(before,null,{operation});
      else if(operation==="update"&&before&&after)changes=compare(before,after);
     }
-    await audit.record({...matched,actorId:req.userId,actorRole:req.role,status,resourceId,tenantId,changes,attempted,confirmed:detail.confirmed===true,noChange:detail.noChange===true});
+    await audit.record({...origin(req),...matched,actorId:req.userId,actorRole:req.role,status,resourceId,tenantId,changes,attempted,confirmed:detail.confirmed===true,noChange:detail.noChange===true});
    })().catch(()=>{});
   });
   next();
