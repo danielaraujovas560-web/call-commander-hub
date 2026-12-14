@@ -969,7 +969,7 @@ function UraOpcoesDialog({
     }
 
     if (t === "EXTERNO") {
-      return renderDestinoLabel(destinos, t, dest);
+      return renderDestinoLabel(destinos, t, dest).replace(/^Número Externo: /, "");
     }
 
     if (t === "INTERNO") {
