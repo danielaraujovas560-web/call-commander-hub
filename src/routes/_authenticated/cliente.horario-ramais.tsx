@@ -11,7 +11,6 @@ import {
   updateHorarioRamal,
   deleteHorarioRamal,
   getHorarioRamalMembros,
-  updateHorarioRamalMembros,
   type HorarioRamal,
 } from "@/lib/horario-ramais.functions";
 import { listRamais } from "@/lib/ramais.functions";
@@ -213,7 +212,7 @@ function Page() {
 
       {editing && (
         <HorarioRamalDialog
-          key={editing.regra}
+          key={tenantId + ":" + editing.regra}
           tenantId={tenantId}
           regra={editing}
           open
@@ -310,7 +309,7 @@ function HorarioRamalDialog({
   const [dias, setDias] = useState<string[]>(regra ? parseDias(regra.dias) : []);
   const [horaIni, setHoraIni] = useState(trimTime(regra?.hora_inicial ?? "08:00"));
   const [horaFim, setHoraFim] = useState(trimTime(regra?.hora_final ?? "18:00"));
-  const [ramaisSel, setRamaisSel] = useState<string[]>([]);
+  const [selection, setSelection] = useState<string[] | null>(null);
 
   const ramaisFn = useServerFn(listRamais);
   const { data: ramaisData } = useQuery({
@@ -320,7 +319,7 @@ function HorarioRamalDialog({
   });
 
   const membrosFn = useServerFn(getHorarioRamalMembros);
-  const { data: membrosData } = useQuery({
+  const { data: membrosData, isError: membrosError, isFetching: membrosFetching } = useQuery({
     queryKey: ["horario-ramais-membros", tenantId, regra?.regra],
     queryFn: () => membrosFn({ data: { regra: regra!.regra, tenant_id: tenantId } }),
     enabled: open && editing,
@@ -332,22 +331,18 @@ function HorarioRamalDialog({
       setDias(regra ? parseDias(regra.dias) : []);
       setHoraIni(trimTime(regra?.hora_inicial ?? "08:00"));
       setHoraFim(trimTime(regra?.hora_final ?? "18:00"));
-      if (!editing) setRamaisSel([]);
+      setSelection(null);
     }
   }, [open, regra, editing]);
 
-  useEffect(() => {
-    if (open && editing && membrosData) {
-      setRamaisSel(
-        membrosData.membros.map((m) => m.endpoint_id).filter((id): id is string => !!id),
-      );
-    }
-  }, [open, editing, membrosData]);
+  const ramaisSel = selection ?? membrosData?.membros
+    .map((m) => m.endpoint_id).filter((id): id is string => !!id) ?? [];
+  const incomplete = editing && (membrosError || membrosData?.membros.some((m) => !m.endpoint_id));
+  const pending = editing && (!membrosData || membrosFetching);
 
   const qc = useQueryClient();
   const createFn = useServerFn(createHorarioRamal);
   const updateFn = useServerFn(updateHorarioRamal);
-  const updateMembrosFn = useServerFn(updateHorarioRamalMembros);
   const mut = useMutation({
     mutationFn: async () => {
       if (!editing) {
@@ -363,18 +358,11 @@ function HorarioRamalDialog({
         });
       }
 
-      await updateMembrosFn({
-        data: {
-          tenant_id: tenantId,
-          regra: regra!.regra,
-          ramais: ramaisSel,
-        },
-      });
-
       return updateFn({
         data: {
           tenant_id: tenantId,
           regra: regra!.regra,
+          ...(selection !== null ? { ramais: selection } : {}),
           nome,
           dias: dias.join("&"),
           hora_inicial: horaIni,
@@ -395,9 +383,9 @@ function HorarioRamalDialog({
   const toggleDia = (d: string, v: boolean) =>
     setDias((s) => (v ? [...s, d] : s.filter((x) => x !== d)));
   const toggleRamal = (r: string, v: boolean) =>
-    setRamaisSel((s) => (v ? [...s, r] : s.filter((x) => x !== r)));
+    setSelection((s) => v ? [...(s ?? ramaisSel), r] : (s ?? ramaisSel).filter((x) => x !== r));
 
-  const canSubmit = !!nome && dias.length > 0 && horaIni && horaFim;
+  const canSubmit = !pending && !incomplete && !!nome && dias.length > 0 && horaIni && horaFim;
   const ramais = ramaisData?.ramais ?? [];
 
   return (
@@ -417,7 +405,7 @@ function HorarioRamalDialog({
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            mut.mutate();
+            if (canSubmit && !mut.isPending) mut.mutate();
           }}
           className="space-y-3"
         >
@@ -478,6 +466,13 @@ function HorarioRamalDialog({
 
           <div className="space-y-1">
             <Label>Ramais</Label>
+            {incomplete ? (
+              <p role="alert" className="text-sm text-destructive">
+                Não foi possível confirmar todos os vínculos. Confira os ramais e reabra a regra.
+              </p>
+            ) : pending ? (
+              <p className="text-sm text-muted-foreground">Carregando vínculos…</p>
+            ) : null}
             <div className="rounded-md border max-h-56 overflow-auto p-2 space-y-1">
               {ramais.length === 0 && (
                 <p className="text-xs text-muted-foreground">Sem ramais cadastrados.</p>
@@ -488,7 +483,7 @@ function HorarioRamalDialog({
                   className="flex items-center gap-2 text-sm cursor-pointer px-1 py-0.5 hover:bg-accent rounded"
                 >
                   <Checkbox
-                    disabled={!r.endpoint_id}
+                    disabled={pending || !!incomplete || !r.endpoint_id || mut.isPending}
                     checked={!!r.endpoint_id && ramaisSel.includes(r.endpoint_id)}
                     onCheckedChange={(v) => {
                       if (r.endpoint_id) toggleRamal(r.endpoint_id, !!v);

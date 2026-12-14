@@ -25,10 +25,11 @@ const HorarioRamalInput = z.object({
   dias: z.coerce.string().trim().min(1).max(100),
   hora_inicial: z.coerce.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
   hora_final: z.coerce.string().regex(/^\d{2}:\d{2}(:\d{2})?$/),
-  ramais: z.array(z.coerce.string().min(1)).default([]),
+  ramais: z.array(z.string().min(1).max(40)).max(1000).default([]),
 });
 
 const UpdateHorarioRamalInput = z.object({
+  ramais: z.array(z.string().min(1).max(40)).max(1000).optional(),
   tenant_id: z.number().int().positive().optional(),
   regra: z.string().min(1),
   nome: z.coerce.string().trim().min(1).max(100),
@@ -39,7 +40,7 @@ const UpdateHorarioRamalInput = z.object({
 
 const MembrosHorarioRamal = z.object({
   tenant_id: z.number().int().positive().optional(),
-  ramais: z.array(z.coerce.string().min(1)).default([]),
+  ramais: z.array(z.string().min(1).max(40)).max(1000),
 });
 
 export const listHorarioRamais = createServerFn({ method: "GET" })
@@ -71,7 +72,8 @@ export const getHorarioRamalMembros = createServerFn({ method: "GET" })
       `/horario-ramais/${data.regra}/membros`,
       { tenantId },
     );
-    return { membros: res.membros ?? [] };
+    if (!Array.isArray(res.membros)) throw new Error("Resposta de membros inválida.");
+    return { membros: res.membros };
   });
 
 export const createHorarioRamal = createServerFn({ method: "POST" })
