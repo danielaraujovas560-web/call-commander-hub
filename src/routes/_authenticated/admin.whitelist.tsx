@@ -1,3 +1,4 @@
+import { toast } from "sonner";
 import { AccessDeniedError, AccessDeniedBoundary } from "@/components/access-denied";
 import { FieldHelp } from "@/components/field-help";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
@@ -66,7 +67,7 @@ function WhitelistPage() {
     try {
       setLoading(true);
 
-      await createFirewall({
+      const result = await createFirewall({
         data: {
           ip: ip.trim(),
           tipo: "WHITELIST",
@@ -74,11 +75,14 @@ function WhitelistPage() {
         },
       });
 
+      if (result.applicationPending) toast.warning("IP cadastrado. Bloqueio no servidor não confirmado.");
       setIp("");
       setMotivo("");
       setOpen(false);
 
       await router.invalidate();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Falha ao cadastrar IP.");
     } finally {
       setLoading(false);
     }
@@ -86,12 +90,14 @@ function WhitelistPage() {
 
   async function handleDelete(id: number, ip: string, tipo: "WHITELIST") {
     try {
-      await deleteFirewall({
+      const result = await deleteFirewall({
         data: { id, ip, tipo },
       });
+      if (result.applicationPending) toast.warning("Registro removido. Liberação no servidor não confirmada.");
 
       await router.invalidate();
     } catch (error) {
+      toast.error("Falha ao remover IP.");
       console.error("Erro ao remover IP da whitelist:", error);
     }
   }

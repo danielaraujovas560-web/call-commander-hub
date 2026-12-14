@@ -110,8 +110,9 @@ function AudiosPage() {
   const remove = useMutation({
     mutationFn: (audio_identifier: string) =>
       deleteFn({ data: { tenant_id: tenantId, audio_identifier } }),
-    onSuccess: () => {
-      toast.success("Áudio excluído");
+    onSuccess: (result) => {
+      if (result.cleanupPending) toast.warning("Cadastro excluído. Confira a remoção do arquivo no servidor.");
+      else toast.success("Áudio excluído");
       refresh();
     },
     onError: (e: Error) => toast.error(e.message),

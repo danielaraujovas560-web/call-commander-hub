@@ -102,7 +102,7 @@ export const deleteAudio = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
-    return await authenticatedAgentFetch<{ ok: true }>(
+    return await authenticatedAgentFetch<{ ok: true; cleanupPending?: boolean }>(
       context,
       `/audios/${encodeURIComponent(data.audio_identifier)}`,
       {

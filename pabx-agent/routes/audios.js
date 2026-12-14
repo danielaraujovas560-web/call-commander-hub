@@ -1,3 +1,5 @@
+const { prepareMutation } = require("../services/audit-transaction");
+const { auditedWrite, invalid, writeError, panelUser, observeEffect } = require("../services/audited-write");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -125,7 +127,7 @@ router.get("/audios", async (req, res) => {
 // -----------------------------------------------------------------------------
 // POST /audios/:tipo
 // -----------------------------------------------------------------------------
-router.post("/audios/:tipo", async (req, res) => {
+router.post("/audios/:tipo", panelUser, async (req, res) => {
   const tenant = req.tenantId;
 
   if (!tenant) {
@@ -148,7 +150,7 @@ router.post("/audios/:tipo", async (req, res) => {
     .toLowerCase()
     .replace(/^\./, "");
 
-  if (typeof display_name !== "string" || !display_name.trim()) {
+  if (typeof display_name !== "string" || !display_name.trim() || display_name.trim().length > 100) {
     return res.status(400).json({
       error: "Nome do áudio é obrigatório.",
     });
@@ -291,41 +293,19 @@ router.post("/audios/:tipo", async (req, res) => {
     // audio_identifier = exatamente o nome-base do arquivo
     // -------------------------------------------------------------------------
 
-    await pool.query(
-      `
-        INSERT INTO audios
-          (
-            audio_identifier,
-            display_name,
-            tipo,
-            moh_name,
-            tenant_id
-          )
-        VALUES (?, ?, ?, ?, ?)
-      `,
-      [audioIdentifier, display_name.trim(), tipo, mohName, tenant],
-    );
-
-    // -------------------------------------------------------------------------
-    // Registro do MOH
-    // -------------------------------------------------------------------------
-
-    if (tipo === "musica_espera") {
-      await pool.query(
-        `
-          INSERT INTO musiconhold
-            (
-              tenant_id,
-              name,
-              directory
-            )
-          VALUES (?, ?, ?)
-        `,
-        [tenant, mohName, `t${tenant}/${mohName}`],
+    await auditedWrite(pool, req, res, async conn => {
+      await conn.query(
+        "INSERT INTO audios (audio_identifier,display_name,tipo,moh_name,tenant_id) VALUES (?,?,?,?,?)",
+        [audioIdentifier, display_name.trim(), tipo, mohName, tenant],
       );
-    }
-
-    res.locals.adminAudit={resourceId:audioIdentifier};
+      if (tipo === "musica_espera") {
+        await conn.query("INSERT INTO musiconhold (tenant_id,name,directory) VALUES (?,?,?)",
+          [tenant, mohName, `t${tenant}/${mohName}`]);
+      }
+      const mutation = await prepareMutation(conn, req, "audio.create", audioIdentifier, { operation: "create" });
+      return { mutation, status: 201 };
+    });
+    finalFileCreated = false;
     return res.status(201).json({
       ok: true,
       audio_identifier: audioIdentifier,
@@ -335,7 +315,7 @@ router.post("/audios/:tipo", async (req, res) => {
   } catch (e) {
     // Se o banco falhar depois de criar o arquivo,
     // remove o arquivo criado.
-    if (finalFileCreated) {
+    if (finalFileCreated && !res.locals.adminAudit?.auditCommitted) {
       await fs
         .rm(finalPath, {
           force: true,
@@ -350,7 +330,7 @@ router.post("/audios/:tipo", async (req, res) => {
     }
 
     return res.status(500).json({
-      error: `Não foi possível processar o áudio: ${String(e.message || e)}`,
+      error: "Não foi possível processar o áudio.",
     });
   } finally {
     await Promise.all([
@@ -372,7 +352,7 @@ router.post("/audios/:tipo", async (req, res) => {
 // -----------------------------------------------------------------------------
 // PUT /audios/:audio_identifier
 // -----------------------------------------------------------------------------
-router.put("/audios/:audio_identifier", async (req, res) => {
+router.put("/audios/:audio_identifier", panelUser, async (req, res) => {
   const tenant = req.tenantId;
 
   if (!tenant) {
@@ -390,7 +370,7 @@ router.put("/audios/:audio_identifier", async (req, res) => {
     });
   }
 
-  if (typeof display_name !== "string" || !display_name.trim()) {
+  if (typeof display_name !== "string" || !display_name.trim() || display_name.trim().length > 100) {
     return res.status(400).json({
       error: "Nome do áudio é obrigatório.",
     });
@@ -399,159 +379,54 @@ router.put("/audios/:audio_identifier", async (req, res) => {
   const cleanDisplayName = display_name.trim();
 
   try {
-    const [result] = await pool.query(
-      `
-        UPDATE audios
-        SET display_name = ?
-        WHERE tenant_id = ?
-          AND audio_identifier = ?
-      `,
-      [cleanDisplayName, tenant, audioIdentifier],
-    );
-
-    if (result.affectedRows === 0) {
-      return res.status(404).json({
-        error: "Áudio não encontrado.",
-      });
-    }
-
-    return res.json({
-      ok: true,
-      audio_identifier: audioIdentifier,
-      display_name: cleanDisplayName,
+    await auditedWrite(pool, req, res, async conn => {
+      const mutation = await prepareMutation(conn, req, "audio.update", audioIdentifier);
+      await conn.query("UPDATE audios SET display_name=? WHERE tenant_id=? AND audio_identifier=?",
+        [cleanDisplayName, tenant, audioIdentifier]);
+      return { mutation };
     });
-  } catch (e) {
-    return res.status(500).json({
-      error: String(e.message || e),
-    });
-  }
+    res.json({ ok: true, audio_identifier: audioIdentifier, display_name: cleanDisplayName });
+  } catch (error) { return writeError(res, error); }
 });
 
-// -----------------------------------------------------------------------------
-// DELETE /audios/:audio_identifier
-// -----------------------------------------------------------------------------
-router.delete("/audios/:audio_identifier", async (req, res) => {
+router.delete("/audios/:audio_identifier", panelUser, async (req, res) => {
   const tenant = req.tenantId;
-
-  if (!tenant) {
-    return res.status(401).json({
-      error: "Tenant não identificado.",
-    });
-  }
-
-  const audioIdentifier = req.params.audio_identifier;
-
-  if (!audioIdentifier) {
-    return res.status(400).json({
-      error: "Áudio não encontrado.",
-    });
-  }
-
+  const id = req.params.audio_identifier;
   try {
-    // -------------------------------------------------------------------------
-    // 1. Verifica uso em URAs
-    // -------------------------------------------------------------------------
-
-    const [usos] = await pool.query(
-      `
-        SELECT ura_identifier, nome
-        FROM uras
-        WHERE tenant_id = ?
-          AND audio = ?
-        ORDER BY nome
-      `,
-      [tenant, audioIdentifier],
-    );
-
-    if (usos.length) {
-      return res.status(409).json({
-        error: `Áudio em uso por ${usos.length} URA(s): ` + `${usos.map((u) => u.nome).join(", ")}`,
-      });
-    }
-
-    // -------------------------------------------------------------------------
-    // 2. Busca áudio
-    // -------------------------------------------------------------------------
-
-    const [[audio]] = await pool.query(
-      `
-        SELECT *
-        FROM audios
-        WHERE tenant_id = ?
-          AND audio_identifier = ?
-      `,
-      [tenant, audioIdentifier],
-    );
-
-    if (!audio) {
-      return res.status(404).json({
-        error: "Áudio não encontrado.",
-      });
-    }
-
-    // -------------------------------------------------------------------------
-    // 3. Remove arquivo
-    // -------------------------------------------------------------------------
-
-    if (audio.tipo === "normal") {
-      // O identifier é exatamente o nome do arquivo.
-      const finalPath = path.join(SOUNDS_BASE, `t${tenant}`, `${audio.audio_identifier}.wav`);
-
-      await fs.unlink(finalPath).catch((e) => {
-        if (e.code !== "ENOENT") {
-          throw e;
-        }
-      });
-    }
-
-    // -------------------------------------------------------------------------
-    // 4. Remove MOH
-    // -------------------------------------------------------------------------
-    else if (audio.tipo === "musica_espera") {
-      const mohDir = path.join(MOH_BASE, `t${tenant}`, audio.moh_name);
-
-      // Remove a pasta inteira do MOH.
-      await fs
-        .rm(mohDir, {
-          recursive: true,
-          force: true,
-        })
-        .catch(() => {});
-
-      // Remove registro do musiconhold.
-      if (audio.moh_name) {
-        await pool.query(
-          `
-            DELETE FROM musiconhold
-            WHERE tenant_id = ?
-              AND name = ?
-          `,
-          [tenant, audio.moh_name],
+    const audio = await auditedWrite(pool, req, res, async conn => {
+      const mutation = await prepareMutation(conn, req, "audio.delete", id, { operation: "delete" });
+      const row = mutation.before;
+      if (!/^[a-z0-9_-]+$/i.test(row.audio_identifier)) throw invalid(409, "Identificador de áudio inválido.");
+      const [used] = await conn.query(
+        `SELECT 1 FROM uras WHERE tenant_id=? AND audio=?
+         UNION ALL SELECT 1 FROM pesquisa_perguntas p JOIN pesquisa_satisfacao s ON s.id=p.id_pesquisa
+           WHERE s.tenant_id=? AND p.audio=?
+         UNION ALL SELECT 1 FROM roteamento WHERE tenant_id=? AND tipo_destino='AUDIO' AND destino=?
+         UNION ALL SELECT 1 FROM regra_horario WHERE tenant_id=? AND
+           ((acao_dentro='AUDIO' AND destino_dentro=?) OR (acao_fora='AUDIO' AND destino_fora=?))
+         LIMIT 1`, [tenant,id,tenant,id,tenant,id,tenant,id,id],
+      );
+      if (used.length) throw invalid(409, "Áudio vinculado a URA, pesquisa, roteamento ou horário.");
+      if (row.tipo === "musica_espera") {
+        if (!row.moh_name || !/^[a-z0-9_-]+$/i.test(row.moh_name)) throw invalid(409, "Pasta de música inválida.");
+        const [queues] = await conn.query(
+          "SELECT 1 FROM queues WHERE tenant_id=? AND musiconhold=? LIMIT 1 FOR UPDATE",
+          [String(tenant), row.moh_name],
         );
+        if (queues.length) throw invalid(409, "Música em uso por uma fila.");
+        await conn.query("DELETE FROM musiconhold WHERE tenant_id=? AND name=?", [tenant, row.moh_name]);
       }
-    }
-
-    // -------------------------------------------------------------------------
-    // 5. Remove registro do áudio
-    // -------------------------------------------------------------------------
-
-    await pool.query(
-      `
-        DELETE FROM audios
-        WHERE tenant_id = ?
-          AND audio_identifier = ?
-      `,
-      [tenant, audioIdentifier],
-    );
-
-    return res.json({
-      ok: true,
+      await conn.query("DELETE FROM audios WHERE tenant_id=? AND audio_identifier=?", [tenant, id]);
+      return { mutation, value: row };
     });
-  } catch (e) {
-    return res.status(500).json({
-      error: String(e.message || e),
+    const removed = await observeEffect(req, "audio.cleanup", id, async () => {
+      const moh = audio.tipo === "musica_espera";
+      const dir = moh ? path.join(MOH_BASE, `t${tenant}`, audio.moh_name) : path.join(SOUNDS_BASE, `t${tenant}`);
+      await fs.rm(path.join(dir, audio.audio_identifier + ".wav"), { force: true });
+      if (moh) await fs.rmdir(dir).catch(error => { if (error.code !== "ENOENT") throw error; });
     });
-  }
+    res.json({ ok: true, cleanupPending: !removed });
+  } catch (error) { return writeError(res, error); }
 });
 
 module.exports = router;
