@@ -32,7 +32,7 @@ export interface DiagnosticsSnapshot {
 
 export const getDiagnostics = createServerFn({ method: "GET" })
   .middleware([requireAuth])
-  .inputValidator((data: {page:number;search:string;type:string;quality:string}) => ({page:Math.max(1,Math.floor(Number(data.page)||1)),search:String(data.search||"").slice(0,120),type:String(data.type||"all"),quality:String(data.quality||"all")}))
+  .validator((data: {page:number;search:string;type:string;quality:string}) => ({page:Math.max(1,Math.floor(Number(data.page)||1)),search:String(data.search||"").slice(0,120),type:String(data.type||"all"),quality:String(data.quality||"all")}))
   .handler(async ({ context, data }) => {
     if (context.role !== "admin") throw new Error("Forbidden: admin required");
     return authenticatedAgentFetch<DiagnosticsSnapshot>(context, "/admin/diagnostics?" + new URLSearchParams({page:String(data.page),search:data.search,type:data.type,quality:data.quality}).toString());
@@ -40,13 +40,13 @@ export const getDiagnostics = createServerFn({ method: "GET" })
 
 export const getDiagnosticSimulation = createServerFn({method:"GET"})
  .middleware([requireAuth])
- .inputValidator((data:{page:number;search:string;type:string;quality:string;count:number;conferences:boolean;problems:boolean})=>data)
+ .validator((data:{page:number;search:string;type:string;quality:string;count:number;conferences:boolean;problems:boolean})=>data)
  .handler(async ({context,data})=>{
    if(context.role!=="admin")throw new Error("Forbidden: admin required");
    const params=new URLSearchParams({simulation:"true",page:String(data.page),search:data.search,type:data.type,quality:data.quality,count:String(data.count),conferences:String(data.conferences),problems:String(data.problems)});
    return authenticatedAgentFetch<{media:MediaPage;history:DiagnosticsSnapshot["history"];simulated:true}>(context,"/admin/diagnostics?"+params.toString());
  });
 
-export const acknowledgeDiagnosticAlert=createServerFn({method:"POST"}).middleware([requireAuth]).inputValidator((data:{id:number})=>{if(!Number.isSafeInteger(data.id)||data.id<=0)throw Error("ID inválido");return data;}).handler(async({context,data})=>{if(context.role!=="admin")throw Error("Forbidden: admin required");return authenticatedAgentFetch<{ok:boolean;persistence:string}>(context,"/admin/diagnostics/alerts/"+data.id+"/ack",{method:"POST"});});
+export const acknowledgeDiagnosticAlert=createServerFn({method:"POST"}).middleware([requireAuth]).validator((data:{id:number})=>{if(!Number.isSafeInteger(data.id)||data.id<=0)throw Error("ID inválido");return data;}).handler(async({context,data})=>{if(context.role!=="admin")throw Error("Forbidden: admin required");return authenticatedAgentFetch<{ok:boolean;persistence:string}>(context,"/admin/diagnostics/alerts/"+data.id+"/ack",{method:"POST"});});
 
 export const simulateDiagnosticAlerts=createServerFn({method:"GET"}).middleware([requireAuth]).handler(async({context})=>{if(context.role!=="admin")throw Error("Forbidden");return authenticatedAgentFetch<{simulated:boolean;steps:Array<{label:string;active:Incident[];history:Incident[]}>}>(context,"/admin/diagnostics/alert-simulation");});

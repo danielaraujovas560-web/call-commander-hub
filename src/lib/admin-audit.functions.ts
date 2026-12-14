@@ -105,14 +105,14 @@ export type AuditField={key:string;before:AuditValue;after:AuditValue;state:"add
 export type AuditChanges={key:string;before:AuditValue;after:AuditValue}|{mode:"observed"|"configuration"|"transactional";fields:AuditField[]};
 export type AuditItem={id:string;created_at:string;actor_id:string|null;actor_name:string|null;actor_role:string|null;action:string;resource_id:string|null;tenant_id:number|null;http_status:number;outcome:AuditOutcome;error_code:string|null;attempted:string[];changes:AuditChanges|null};
 export type AuditPage={page:number;limit:number;total:number;items:AuditItem[];status:{ready:boolean;pending:number;written:number;failed:number;dropped:number;environment:string}};
-export const getAdminAudit=createServerFn({method:"GET"}).middleware([requireAuth]).inputValidator((data:AuditFilters)=>data).handler(async({context,data})=>{
+export const getAdminAudit=createServerFn({method:"GET"}).middleware([requireAuth]).validator((data:AuditFilters)=>data).handler(async({context,data})=>{
  if(context.role!=="admin")throw Error("Acesso restrito.");
  const params=auditParams(data);
  return authenticatedAgentFetch<AuditPage>(context,"/admin/audit?"+params);
 });
 
 function auditParams(data:AuditFilters){const params=new URLSearchParams({page:String(data.page),days:String(data.days||7),limit:"50"});for(const key of ["action","actor","tenant","resource","outcome","from","to"] as const){if(data[key])params.set(key,data[key].trim());}return params;}
-export const exportAdminAudit=createServerFn({method:"GET"}).middleware([requireAuth]).inputValidator((data:{filters:AuditFilters;format:"csv"|"xlsx"})=>data).handler(async({context,data})=>{
+export const exportAdminAudit=createServerFn({method:"GET"}).middleware([requireAuth]).validator((data:{filters:AuditFilters;format:"csv"|"xlsx"})=>data).handler(async({context,data})=>{
  if(context.role!=="admin")throw Error("Acesso restrito.");
  const params=auditParams(data.filters);params.set("format",data.format);
  return authenticatedAgentFetch<{filename:string;content:string;count:number}>(context,"/admin/audit/export?"+params,{timeoutMs:30000});
