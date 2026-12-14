@@ -1,6 +1,6 @@
 const {specFor}=require("./audit-snapshots");
 const outcomes=["success","failure","unchanged","observed","unverified"];
-const nonMutations=new Set(["auth.login","auth.logout","softphone.login","softphone.logout","softphone.refresh","notifications.test","diagnostics.simulation","recordings.access","cdr.ai_access","siptrace.access"]);
+const nonMutations=new Set(["auth.login","auth.logout","softphone.login","softphone.logout","softphone.refresh","notifications.test","diagnostics.simulation","recordings.access","cdr.ai_access","siptrace.access","audit.export"]);
 function failureCode(status){return status===400||status===422?"validation":status===401?"authentication":status===403?"forbidden":status===404?"not_found":status===409?"conflict":status===429?"rate_limited":status>=500?"server_error":"rejected";}
 function state(event,changes){
  if(event.status<200||event.status>=300)return {outcome:"failure",errorCode:failureCode(event.status)};

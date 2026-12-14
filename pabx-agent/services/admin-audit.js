@@ -3,7 +3,7 @@ const {cleanFieldChanges}=require("./audit-snapshots");
 const {outcomes,state,cleanAttempted,validDate}=require("./audit-outcome");
 const actions=new Set(["auth.login","users.create","users.update","users.delete","users.role","tenants.link","tenants.unlink","clients.create","clients.update","clients.limits","clients.delete","config.update","firewall.create","firewall.delete","diagnostics.ack","notifications.configure","notifications.test","notifications.connect","notifications.disconnect"]);
 for(const action of require("./tenant-audit-rules").actions)actions.add(action);
-for(const action of ["auth.logout","softphone.login","softphone.refresh","softphone.logout","tenants.upsert","notifications.read","diagnostics.simulation","recordings.access","cdr.ai_access","siptrace.access","conferences.mute"])actions.add(action);
+for(const action of ["auth.logout","softphone.login","softphone.refresh","softphone.logout","tenants.upsert","notifications.read","diagnostics.simulation","recordings.access","cdr.ai_access","siptrace.access","conferences.mute","audit.export"])actions.add(action);
 const short=(value,max=128)=>typeof value==="string"?value.slice(0,max):null;
 const identifier=value=>typeof value==="string"&&/^[a-zA-Z0-9_.:+-]{1,128}$/.test(value)?value:null;
 const safeConfigKeys=new Set(["modulos.ia","modulos.pesquisa_satisfacao","modulos.cdr_csv","firewall.auto_block","firewall.max_auth_failures"]);

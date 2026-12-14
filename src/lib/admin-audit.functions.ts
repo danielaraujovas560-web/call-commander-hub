@@ -3,6 +3,7 @@ import {requireAuth} from "@/lib/auth/require-auth";
 import {authenticatedAgentFetch} from "@/lib/agent.server";
 export const auditLabels:Record<string,string>={
   "auth.login": "Login no painel",
+  "audit.export": "Exportação de auditoria",
   "auth.logout": "Logout do painel",
   "softphone.login": "Login do softphone",
   "softphone.refresh": "Renovação de sessão do softphone",
@@ -95,15 +96,24 @@ export const auditLabels:Record<string,string>={
   "integrations.update": "Integrações · Alteração",
   "integrations.delete": "Integrações · Exclusão"
 };
-export type AuditFilters={page:number;days:number;action:string;actor:string;tenant:string;resource:string;outcome:string};
+export type AuditFilters={page:number;days:number;action:string;actor:string;tenant:string;resource:string;outcome:string;from:string;to:string};
+export type AuditOutcome="success"|"failure"|"unchanged"|"observed"|"unverified";
+export const auditOutcomeLabels:Record<AuditOutcome,string>={success:"Concluído",failure:"Falha",unchanged:"Sem alteração",observed:"Alteração observada",unverified:"Não confirmado"};
+export const auditErrorLabels:Record<string,string>={validation:"Dados obrigatórios ausentes ou inválidos",authentication:"Autenticação inválida",forbidden:"Acesso não autorizado",not_found:"Recurso não encontrado",conflict:"Conflito ou duplicidade",rate_limited:"Limite de requisições excedido",server_error:"Falha no processamento ou na persistência",rejected:"Operação rejeitada"};
 export type AuditValue=string|number|boolean|null;
 export type AuditField={key:string;before:AuditValue;after:AuditValue;state:"added"|"removed"|"changed"|"unchanged";protected:boolean};
-export type AuditChanges={key:string;before:AuditValue;after:AuditValue}|{mode:"observed"|"configuration";fields:AuditField[]};
-export type AuditItem={id:string;created_at:string;actor_id:string|null;actor_name:string|null;actor_role:string|null;action:string;resource_id:string|null;tenant_id:number|null;http_status:number;changes:AuditChanges|null};
+export type AuditChanges={key:string;before:AuditValue;after:AuditValue}|{mode:"observed"|"configuration"|"transactional";fields:AuditField[]};
+export type AuditItem={id:string;created_at:string;actor_id:string|null;actor_name:string|null;actor_role:string|null;action:string;resource_id:string|null;tenant_id:number|null;http_status:number;outcome:AuditOutcome;error_code:string|null;attempted:string[];changes:AuditChanges|null};
 export type AuditPage={page:number;limit:number;total:number;items:AuditItem[];status:{ready:boolean;pending:number;written:number;failed:number;dropped:number;environment:string}};
 export const getAdminAudit=createServerFn({method:"GET"}).middleware([requireAuth]).inputValidator((data:AuditFilters)=>data).handler(async({context,data})=>{
  if(context.role!=="admin")throw Error("Acesso restrito.");
- const params=new URLSearchParams({page:String(data.page),days:String(data.days),limit:"50"});
- for(const key of ["action","actor","tenant","resource","outcome"] as const){if(data[key])params.set(key,data[key]);}
+ const params=auditParams(data);
  return authenticatedAgentFetch<AuditPage>(context,"/admin/audit?"+params);
+});
+
+function auditParams(data:AuditFilters){const params=new URLSearchParams({page:String(data.page),days:String(data.days||7),limit:"50"});for(const key of ["action","actor","tenant","resource","outcome","from","to"] as const){if(data[key])params.set(key,data[key].trim());}return params;}
+export const exportAdminAudit=createServerFn({method:"GET"}).middleware([requireAuth]).inputValidator((data:{filters:AuditFilters;format:"csv"|"xlsx"})=>data).handler(async({context,data})=>{
+ if(context.role!=="admin")throw Error("Acesso restrito.");
+ const params=auditParams(data.filters);params.set("format",data.format);
+ return authenticatedAgentFetch<{filename:string;content:string;count:number}>(context,"/admin/audit/export?"+params,{timeoutMs:30000});
 });
