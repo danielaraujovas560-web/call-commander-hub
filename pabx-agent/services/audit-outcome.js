@@ -13,7 +13,7 @@ function state(event,changes){
 const extra=["regra_nome","password","senha","endpoint_ids","regras_ids","ramais","perguntas","valor","role","tenant_id","user_id","label","is_default","id","nome","ip","tipo","motivo","expires_at","channel","monitorEnabled","notificationsEnabled","minSeverity","events","webhook","telegram","baileys","email","cnpj","login","token","headers","url","numero","destino","canal","provedor","meta","audio","display_name","ativo"];
 function attemptedFields(action,body){
  if(!body||typeof body!=="object"||Array.isArray(body))return [];
- const spec=specFor(action),allowed=new Set([...extra,...(spec?.fields||"").split(" "),...(spec?.secret||"").split(" "),...(spec?.extra||[]).flatMap(e=>(e.fields||"").split(" "))]);
+ const spec=specFor(action==="extensions.password"?"extensions.update":action),allowed=new Set([...extra,...(spec?.fields||"").split(" "),...(spec?.secret||"").split(" "),...(spec?.extra||[]).flatMap(e=>(e.fields||"").split(" "))]);
  return Object.keys(body).filter(k=>allowed.has(k)).sort().slice(0,60);
 }
 function cleanAttempted(action,fields){return attemptedFields(action,Object.fromEntries((Array.isArray(fields)?fields:[]).slice(0,60).filter(k=>typeof k==="string").map(k=>[k,true])));}

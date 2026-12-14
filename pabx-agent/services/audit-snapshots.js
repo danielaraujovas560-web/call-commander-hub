@@ -1,23 +1,23 @@
 // Fixed projections: never persist raw credentials, request bodies or arbitrary columns.
 const specs={
- extensions:{table:"ramais",id:"endpoint_id",fields:"endpoint_id nome ramal tronco ddd callerid fixo movel ddi especial cng gravacao transbordo transbordo_tronco pesquisa pesquisa_id",secret:"senha"},
+ extensions:{table:"ramais",id:"endpoint_id",fields:"endpoint_id nome ramal tronco ddd callerid fixo movel ddi especial cng gravacao limite_simultaneas transbordo transbordo_tronco pesquisa pesquisa_id transbordo_entrada transbordo_destino",secret:"senha"},
  trunks:{table:"troncos",id:"tronco_pjsip",fields:"tronco_pjsip nome techprefix tipo registrar ip porta roteamento_simplificado",secret:"login senha"},
- queues:{table:"filas",id:"name",fields:"name display_name fila_timeout gravacao ativo pesquisa pesquisa_id transbordo_entrada transbordo_destino",secret:"description",extra:[{table:"queues",id:"name",fields:"strategy timeout retry ringinuse musiconhold"}]},
- queue_members:{table:"filas_agentes",id:"id",fields:"id queue interface state_interface penalty membername ramal"},
- ivrs:{table:"uras",id:"ura_identifier",fields:"ura_identifier nome tipo ia_id audio max_digits tentativas timeout ativo",secret:"saudacao_ia"},
+ queues:{table:"filas",id:"name",fields:"name display_name fila_timeout gravacao ativo pesquisa pesquisa_id transbordo_entrada transbordo_destino",secret:"description",extra:[{table:"queues",id:"name",fields:"strategy timeout retry ringinuse musiconhold persistentmembers wrapuptime maxlen servicelevel joinempty leavewhenempty announce announce_frequency announce_holdtime weight timeoutrestart periodic_announce periodic_announce_frequency random_periodic_announce autopause autopausebusy autopauseunavail setinterfacevar setqueuevar setqueueentryvar memberdelay reportholdtime"}]},
+ queue_members:{table:"filas_agentes",id:"id",fields:"id queue interface state_interface penalty membername ramal ativo"},
+ ivrs:{table:"uras",id:"ura_identifier",fields:"ura_identifier nome tipo ia_id audio max_digits tentativas timeout destino_max_tentativa destino_timeout ativo",secret:"saudacao_ia"},
  ivr_options:{table:"ura_opcoes",id:"id",fields:"id ura_identifier chave tipo_destino destino",secret:"descricao",join:" INNER JOIN uras u ON u.ura_identifier=t.ura_identifier",scope:"u.tenant_id",parent:"ura_identifier"},
  routing:{table:"roteamento",id:"numero",fields:"numero integracao_id tipo_destino destino",secret:"descricao"},
  rules:{table:"regras_troncos",id:"id",fields:"id tronco_identifier nome tipo tipo_ligacao codigo_csp expressao expressao_transformada prioridade"},
- schedule:{table:"regra_horario",id:"regra_identifier",fields:"regra_identifier nome dias hora_inicial hora_final acao_dentro destino_dentro acao_fora destino_fora"},
+ schedule:{table:"regra_horario",id:"regra_identifier",fields:"regra_identifier nome dias hora_inicial hora_final acao_dentro destino_dentro acao_fora destino_fora ativo"},
  extension_schedule:{table:"regra_horario_ramais",id:"regra",fields:"regra nome dias hora_inicial hora_final"},
  conferences:{table:"conferencias",id:"id",fields:"id nome ramal tipo max_participantes gravar mixing_interval permitir_video ativo"},
  ai:{table:"ia",id:"id",fields:"id nome ia_model_id_logica ia_voice_id confianca_minima tempo_maximo silencio_apos_fala ativa"},
  voices:{table:"ia_voices",id:"id",fields:"id nome voice_id ia_model_id"},
  surveys:{table:"pesquisa_satisfacao",id:"id",fields:"id nome_pesquisa quantidade_op ativo"},
  integrations:{table:"integracoes",id:"id",fields:"id nome canal provedor ativo"},
- audio:{table:"audios",id:"audio_identifier",fields:"audio_identifier display_name tipo"},
+ audio:{table:"audios",id:"audio_identifier",fields:"audio_identifier moh_name display_name tipo"},
  tenant_blacklist:{table:"blacklist",id:"destino",fields:"destino regra tipo ativo data_hora_desbloqueio",secret:"motivo",composite:true},
- clients:{table:"clientes",id:"id",global:true,fields:"id tenant_id razao_social ativo quantidade_ramais quantidade_filas quantidade_uras",secret:"cnpj email"},
+ clients:{table:"clientes",id:"id",global:true,fields:"id tenant_id razao_social ativo quantidade_ramais quantidade_filas quantidade_uras",secret:"cnpj email login"},
  users:{table:"profiles",id:"id",global:true,fields:"id nome",secret:"email senha_hash",role:true}
 };
 const words=s=>s?s.split(" "):[];

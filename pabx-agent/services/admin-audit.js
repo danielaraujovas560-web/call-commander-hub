@@ -50,7 +50,7 @@ function createAudit({pool,dev=process.env.DIAGNOSTICS_SIMULATION==="true",maxPe
   if(filters.resource){const resource=identifier(filters.resource);if(!resource)throw Error("Recurso inválido");clauses.push("a.resource_id=?");args.push(resource);}
   if(filters.actor){const actor=String(filters.actor).trim();if(!actor||actor.length>128)throw Error("Usuário inválido");clauses.push("(a.actor_id=? OR LOCATE(?,COALESCE(a.actor_name_snapshot,p.nome,''))>0 OR (a.action LIKE 'softphone.%' AND a.resource_id=?))");args.push(actor,actor,actor);}
   if(filters.tenant){const id=Number(filters.tenant);if(!Number.isSafeInteger(id)||id<=0)throw Error("Tenant inválido");clauses.push("a.tenant_id=?");args.push(id);}
-  const resolvedOutcome="COALESCE(a.outcome,CASE WHEN a.http_status BETWEEN 200 AND 299 THEN 'unverified' ELSE 'failure' END)";
+  const resolvedOutcome="COALESCE(a.outcome,CASE WHEN a.http_status NOT BETWEEN 200 AND 299 THEN 'failure' WHEN a.action IN ('auth.login','auth.logout','softphone.login','softphone.refresh','softphone.logout') THEN 'success' ELSE 'unverified' END)";
   if(filters.outcome){if(!outcomes.includes(filters.outcome))throw Error("Resultado inválido");clauses.push(resolvedOutcome+"=?");args.push(filters.outcome);}
   const days=filters.days==null?7:Number(filters.days);if(![1,7,30,90].includes(days))throw Error("Período inválido");
   if(filters.from||filters.to){if(!validDate(filters.from)||!validDate(filters.to)||filters.from>filters.to||(Date.parse(filters.to)-Date.parse(filters.from))/86400000>90)throw Error("Intervalo inválido");clauses.push("a.created_at>=? AND a.created_at<DATE_ADD(?,INTERVAL 1 DAY)");args.push(filters.from,filters.to);}else{clauses.push("a.created_at>=DATE_SUB(NOW(),INTERVAL ? DAY)");args.push(days);}
