@@ -27,6 +27,7 @@ import {
   DestinoPicker,
   buildDestinoForBackend,
   isDestinoIncomplete,
+  renderDestinoLabel,
   type DestinoValue,
 } from "@/components/destino-picker";
 
@@ -965,6 +966,10 @@ function UraOpcoesDialog({
       const r = ramais.find((x) => String(x.value) === dest);
 
       return r?.label ? displayFromBackend(r.label) : dest;
+    }
+
+    if (t === "EXTERNO") {
+      return renderDestinoLabel(destinos, t, dest);
     }
 
     if (t === "INTERNO") {
