@@ -185,6 +185,13 @@ export const getFilaAgentes = createServerFn({ method: "GET" })
     return res;
   });
 
+type MemberResult = {
+  ok: true;
+  id: string;
+  persisted: true;
+  applied: "confirmed" | "unverified";
+};
+
 export const addFilaAgente = createServerFn({ method: "POST" })
   .middleware([requireAuth])
   .validator((d: unknown) =>
@@ -199,12 +206,13 @@ export const addFilaAgente = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
-    return await authenticatedAgentFetch<{ ok: true; name: string }>(
+    return await authenticatedAgentFetch<MemberResult>(
       context,
       `/filas/${data.name}/agentes`,
       {
         method: "POST",
         tenantId,
+        timeoutMs: 25_000,
         body: { ramal: data.ramal, penalty: data.penalty },
       },
     );
@@ -222,11 +230,11 @@ export const removeFilaAgente = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
-    await authenticatedAgentFetch(context, `/filas/agentes/${data.agente_id}`, {
+    return await authenticatedAgentFetch<MemberResult>(context, `/filas/agentes/${data.agente_id}`, {
       method: "DELETE",
       tenantId,
+      timeoutMs: 25_000,
     });
-    return { ok: true };
   });
 
 export const setFilaAgentePenalty = createServerFn({ method: "POST" })
@@ -242,10 +250,10 @@ export const setFilaAgentePenalty = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
-    await authenticatedAgentFetch(context, `/filas/agentes/${data.agente_id}`, {
+    return await authenticatedAgentFetch<MemberResult>(context, `/filas/agentes/${data.agente_id}`, {
       method: "PUT",
       tenantId,
+      timeoutMs: 25_000,
       body: { penalty: data.penalty },
     });
-    return { ok: true };
   });

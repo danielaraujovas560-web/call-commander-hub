@@ -295,8 +295,9 @@ function AgentesDialog({
       addFn({
         data: { tenant_id: tenantId, name: fila.name, ramal: novoRamal, penalty: novaPrioridade },
       }),
-    onSuccess: () => {
-      toast.success("Agente adicionado");
+    onSuccess: (result) => {
+      if (result.applied === "confirmed") toast.success("Agente adicionado");
+      else toast.warning("Alteração salva no banco. Aplicação na fila ainda não confirmada. Confira a auditoria.");
       invalidateAll();
       setNovoRamal("");
       setNovaPrioridade(0);
@@ -308,8 +309,9 @@ function AgentesDialog({
   const removeMut = useMutation({
     mutationFn: (agenteId: string) =>
       removeFn({ data: { tenant_id: tenantId, agente_id: agenteId } }),
-    onSuccess: () => {
-      toast.success("Agente removido");
+    onSuccess: (result) => {
+      if (result.applied === "confirmed") toast.success("Agente removido");
+      else toast.warning("Alteração salva no banco. Aplicação na fila ainda não confirmada. Confira a auditoria.");
       invalidateAll();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -319,8 +321,9 @@ function AgentesDialog({
   const penaltyMut = useMutation({
     mutationFn: (vars: { agenteId: string; penalty: number }) =>
       penaltyFn({ data: { tenant_id: tenantId, agente_id: vars.agenteId, penalty: vars.penalty } }),
-    onSuccess: () => {
-      toast.success("Prioridade atualizada");
+    onSuccess: (result) => {
+      if (result.applied === "confirmed") toast.success("Prioridade atualizada");
+      else toast.warning("Alteração salva no banco. Aplicação na fila ainda não confirmada. Confira a auditoria.");
       invalidateAll();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -362,10 +365,16 @@ function AgentesDialog({
                         type="number"
                         min={0}
                         max={100}
+                        key={a.penalty ?? 0}
                         defaultValue={a.penalty ?? 0}
                         className="h-8 w-20"
                         onBlur={(e) => {
                           const v = Number(e.target.value);
+                          if (!e.target.value || !Number.isInteger(v) || v < 0 || v > 100) {
+                            e.target.value = String(a.penalty ?? 0);
+                            toast.error("Use uma prioridade inteira de 0 a 100.");
+                            return;
+                          }
                           if (v !== (a.penalty ?? 0))
                             penaltyMut.mutate({ agenteId: a.id, penalty: v });
                         }}

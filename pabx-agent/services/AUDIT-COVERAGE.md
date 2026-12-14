@@ -44,9 +44,9 @@ Base de revisão `684747e`. O inventário cobre 101 declarações explícitas de
 | `POST /admin/diagnostics/notifications/test` | diagnostics.js | Revisar | Diagnóstico, estado local ou canal externo |
 | `POST /admin/diagnostics/notification-baileys/connect` | diagnostics.js | Revisar | Diagnóstico, estado local ou canal externo |
 | `POST /admin/diagnostics/notification-baileys/disconnect` | diagnostics.js | Revisar | Diagnóstico, estado local ou canal externo |
-| `POST /filas/:name/agentes` | fila-agente.js | Revisar | MariaDB e AMI |
-| `DELETE /filas/agentes/:id` | fila-agente.js | Revisar | MariaDB e AMI |
-| `PUT /filas/agentes/:id` | fila-agente.js | Revisar | MariaDB e AMI |
+| `POST /filas/:name/agentes` | fila-agente.js | Transacional | MariaDB e verificação AMI separada |
+| `DELETE /filas/agentes/:id` | fila-agente.js | Transacional | MariaDB e verificação AMI separada |
+| `PUT /filas/agentes/:id` | fila-agente.js | Transacional | MariaDB e verificação AMI separada |
 | `POST /filas` | fila.js | Revisar | MariaDB e AMI |
 | `PUT /filas/:name` | fila.js | Transacional | MariaDB e AMI |
 | `DELETE /filas/:name` | fila.js | Transacional | MariaDB e AMI |
@@ -111,6 +111,6 @@ Base de revisão `684747e`. O inventário cobre 101 declarações explícitas de
 ## Pontos de homologação
 
 - Horários de ramais usam uma transação por envio do formulário. Omitir a coleção na edição preserva vínculos. Enviar uma lista vazia os remove. Testar renomeação, substituição sem mudar a quantidade e remoção no tenant de teste. Validar rollback e concorrência em MariaDB isolado. Verificar também vínculos órfãos na exclusão individual e em lote de ramais.
-- Agentes de fila têm chave única por cliente, fila e interface. A inclusão, a remoção e a prioridade atualmente chamam AMI antes da escrita. Separar o resultado persistido da confirmação pelo AMI. Uma consulta parcial de QueueStatus não comprova ausência. Exigir conclusão correlacionada por ActionID, conferir prioridade e tratar timeout como estado desconhecido.
+- Agentes de fila têm chave única por cliente, fila e interface. A inclusão, a remoção e a prioridade geram um evento transacional referente ao MariaDB. Após o commit, uma consulta QueueStatus com ActionID próprio verifica presença e prioridade ou ausência. Um segundo evento `queue_members.verify` registra a confirmação ou o resultado não verificado em regime de melhor esforço. Se a consulta completa divergir, há uma tentativa de correção condicionada à releitura do banco. Timeout não confirma remoção. A serialização é local ao processo e não há fila durável de novas tentativas. Homologar com fila isolada, incluindo reconexão, prioridade zero e falha parcial.
 - Integrações exigem comparar também os dados específicos do provedor com proteção dos valores. Revisar a ordem entre commit e encerramento de sessão Baileys. Não enviar mensagens durante testes sem destinatário autorizado.
 - As operações com AMI, arquivos, firewall e canais externos precisam de tratamento próprio para falhas depois do commit. Uma confirmação da transação cobre apenas o banco.

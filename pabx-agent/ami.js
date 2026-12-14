@@ -189,7 +189,13 @@ function getQueueStatus(timeoutMs = 4000) {
     const activeMembers = new Set();
     let settled = false;
 
+    // A filtered verification must never complete or populate the global restore.
+    function isMemberCheck(evt) {
+      return String(evt?.actionid ?? evt?.ActionID ?? "").startsWith("member-check-");
+    }
+
     function onQueueMember(evt) {
+      if (isMemberCheck(evt)) return;
       // asterisk-manager sempre entrega chaves em letras minúsculas
       const queue = evt.queue;
       const iface = evt.interface || evt.location; // Fallback de segurança para versões do Asterisk
@@ -200,7 +206,8 @@ function getQueueStatus(timeoutMs = 4000) {
       }
     }
 
-    function onQueueStatusComplete() {
+    function onQueueStatusComplete(evt) {
+      if (isMemberCheck(evt)) return;
       cleanup();
       resolve(activeMembers);
     }

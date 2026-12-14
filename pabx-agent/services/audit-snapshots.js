@@ -55,7 +55,7 @@ function projection(s){return [...words(s.fields).map(k=>"t."+quote(k)+" AS "+qu
 async function readRow(pool,s,id,tenant,context={}){
  if(!idOK(id)||!s.global&&(!Number.isSafeInteger(tenant)||tenant<=0))return undefined;
  const params=[id],where=["t."+quote(s.id)+"=?"];
- if(!s.global){where.push((s.scope||"t.tenant_id")+"=?");params.push(tenant);}
+ if(!s.global){where.push((s.scope||"t.tenant_id")+"=?");params.push(s===specs.queue_members?String(tenant):tenant);}
  if(s.parent){if(!idOK(context.parent))return undefined;where.push("t."+quote(s.parent)+"=?");params.push(context.parent);}
  if(s.composite){if(!idOK(context.regra)||!idOK(context.tipo))return undefined;where.push("t.regra=?","t.tipo=?");params.push(context.regra,context.tipo);}
  const [rows]=await pool.query({sql:"SELECT "+projection(s)+" FROM "+quote(s.table)+" t"+(s.join||"")+" WHERE "+where.join(" AND ")+" LIMIT 2"+(context.lock?" FOR UPDATE":""),timeout:1500},params);
