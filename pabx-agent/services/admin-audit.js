@@ -1,5 +1,6 @@
 const {randomUUID}=require("node:crypto");
 const {cleanFieldChanges}=require("./audit-snapshots");
+const {outcomes,state,cleanAttempted,validDate}=require("./audit-outcome");
 const actions=new Set(["auth.login","users.create","users.update","users.delete","users.role","tenants.link","tenants.unlink","clients.create","clients.update","clients.limits","clients.delete","config.update","firewall.create","firewall.delete","diagnostics.ack","notifications.configure","notifications.test","notifications.connect","notifications.disconnect"]);
 for(const action of require("./tenant-audit-rules").actions)actions.add(action);
 for(const action of ["auth.logout","softphone.login","softphone.refresh","softphone.logout","tenants.upsert","notifications.read","diagnostics.simulation","recordings.access","cdr.ai_access","siptrace.access","conferences.mute"])actions.add(action);
@@ -15,41 +16,52 @@ function cleanChanges(changes){
  return null;
 }
 function parseChanges(raw){try{return raw?cleanChanges(JSON.parse(raw)):null;}catch{return null;}}
+function parseAttempted(action,raw){try{return cleanAttempted(action,JSON.parse(raw||"[]"));}catch{return [];}}
 function normalize(e){
  if(!actions.has(e.action))throw Error("Ação de auditoria inválida");
  if(!Number.isInteger(e.status)||e.status<100||e.status>599)throw Error("Status inválido");
- return {id:randomUUID(),actorId:identifier(e.actorId),actorRole:["admin","cliente"].includes(e.actorRole)?e.actorRole:null,action:e.action,resourceId:identifier(e.resourceId),tenantId:Number.isSafeInteger(e.tenantId)&&e.tenantId>0?e.tenantId:null,status:e.status,changes:cleanChanges(e.changes)};
+ const changes=cleanChanges(e.changes),result=state(e,changes);
+ return {id:randomUUID(),actorId:identifier(e.actorId),actorRole:["admin","cliente"].includes(e.actorRole)?e.actorRole:null,action:e.action,resourceId:identifier(e.resourceId),tenantId:Number.isSafeInteger(e.tenantId)&&e.tenantId>0?e.tenantId:null,status:e.status,changes,...result,attempted:result.outcome==="failure"?cleanAttempted(e.action,e.attempted):[]};
 }
 function createAudit({pool,dev=process.env.DIAGNOSTICS_SIMULATION==="true",maxPending=100}){
  const table=dev?"audit_admin_events_dev":"audit_admin_events";
  let ready=false,initPromise=null,pending=0,written=0,failed=0,dropped=0;
  async function init(){
   if(ready)return;
-  if(!initPromise)initPromise=pool.query("CREATE TABLE IF NOT EXISTS "+table+" (id CHAR(36) NOT NULL PRIMARY KEY,created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),actor_id VARCHAR(128) NULL,actor_role VARCHAR(16) NULL,action VARCHAR(64) NOT NULL,resource_id VARCHAR(128) NULL,tenant_id BIGINT UNSIGNED NULL,http_status SMALLINT UNSIGNED NOT NULL,changes_json LONGTEXT NULL,INDEX idx_time(created_at,id),INDEX idx_actor(actor_id,created_at),INDEX idx_action(action,created_at),INDEX idx_tenant(tenant_id,created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4").then(()=>{ready=true;}).finally(()=>{initPromise=null;});
+  if(!initPromise)initPromise=pool.query("CREATE TABLE IF NOT EXISTS "+table+" (id CHAR(36) NOT NULL PRIMARY KEY,created_at DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),actor_id VARCHAR(128) NULL,actor_role VARCHAR(16) NULL,action VARCHAR(64) NOT NULL,resource_id VARCHAR(128) NULL,tenant_id BIGINT UNSIGNED NULL,http_status SMALLINT UNSIGNED NOT NULL,changes_json LONGTEXT NULL,INDEX idx_time(created_at,id),INDEX idx_actor(actor_id,created_at),INDEX idx_action(action,created_at),INDEX idx_tenant(tenant_id,created_at)) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4").then(()=>pool.query("ALTER TABLE "+table+" ADD COLUMN IF NOT EXISTS actor_name_snapshot VARCHAR(255) NULL, ADD COLUMN IF NOT EXISTS outcome VARCHAR(16) NULL, ADD COLUMN IF NOT EXISTS error_code VARCHAR(32) NULL, ADD COLUMN IF NOT EXISTS attempted_json TEXT NULL")).then(()=>{ready=true;}).finally(()=>{initPromise=null;});
   return initPromise;
  }
+ async function insert(conn,e){
+  await conn.query("INSERT INTO "+table+" (id,actor_id,actor_role,action,resource_id,tenant_id,http_status,changes_json,actor_name_snapshot,outcome,error_code,attempted_json) VALUES (?,?,?,?,?,?,?,?,(SELECT LEFT(nome,255) FROM profiles WHERE id=? LIMIT 1),?,?,?)",[e.id,e.actorId,e.actorRole,e.action,e.resourceId,e.tenantId,e.status,e.changes?JSON.stringify(e.changes):null,e.actorId,e.outcome,e.errorCode,e.attempted.length?JSON.stringify(e.attempted):null]);
+ }
+ async function recordInTransaction(conn,event){if(!ready)throw Error("Auditoria indisponível");const e=normalize(event);await insert(conn,e);return e.id;}
+ function committed(){written++;}
  async function record(event){
   if(pending>=maxPending){dropped++;return false;}
   pending++;
-  try{const e=normalize(event);await init();await pool.query("INSERT INTO "+table+" (id,actor_id,actor_role,action,resource_id,tenant_id,http_status,changes_json) VALUES (?,?,?,?,?,?,?,?)",[e.id,e.actorId,e.actorRole,e.action,e.resourceId,e.tenantId,e.status,e.changes?JSON.stringify(e.changes):null]);written++;return true;}
+  try{const e=normalize(event);await init();await insert(pool,e);written++;return true;}
   catch{failed++;return false;}finally{pending--;}
  }
  async function list(filters={}){
   await init();
   const limit=Math.min(100,Math.max(1,Number.isSafeInteger(Number(filters.limit))?Number(filters.limit):50)),page=Math.min(10000,Math.max(1,Number.isSafeInteger(Number(filters.page))?Number(filters.page):1));
   const clauses=[],args=[];
-  if(filters.action){if(!actions.has(filters.action))throw Error("Ação inválida");clauses.push("action=?");args.push(filters.action);}
-  if(filters.resource){const resource=identifier(filters.resource);if(!resource)throw Error("Recurso inválido");clauses.push("resource_id=?");args.push(resource);}
-  if(filters.actor){const actor=identifier(filters.actor);if(!actor)throw Error("Usuário inválido");clauses.push("actor_id=?");args.push(actor);}
-  if(filters.tenant){const id=Number(filters.tenant);if(!Number.isSafeInteger(id)||id<=0)throw Error("Tenant inválido");clauses.push("tenant_id=?");args.push(id);}
-  if(filters.outcome){if(!["success","failure"].includes(filters.outcome))throw Error("Resultado inválido");clauses.push(filters.outcome==="success"?"http_status BETWEEN 200 AND 299":"http_status NOT BETWEEN 200 AND 299");}
-  const days=filters.days==null?7:Number(filters.days);if(![1,7,30,90].includes(days))throw Error("Período inválido");clauses.push("created_at>=DATE_SUB(NOW(),INTERVAL ? DAY)");args.push(days);
-  const where=" WHERE "+clauses.join(" AND ");
-  const [[count]]=await pool.query("SELECT COUNT(*) AS total FROM "+table+where,args);
-  const [rows]=await pool.query("SELECT a.*, (SELECT p.nome FROM profiles p WHERE p.id=a.actor_id LIMIT 1) AS actor_name FROM "+table+" a"+where+" ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?",[...args,limit,(page-1)*limit]);
-  return {page,limit,total:Number(count.total),items:rows.map(({changes_json,...row})=>({...row,changes:parseChanges(changes_json)})),status:snapshot()};
+  if(filters.action){if(!actions.has(filters.action))throw Error("Ação inválida");clauses.push("a.action=?");args.push(filters.action);}
+  if(filters.resource){const resource=identifier(filters.resource);if(!resource)throw Error("Recurso inválido");clauses.push("a.resource_id=?");args.push(resource);}
+  if(filters.actor){const actor=String(filters.actor).trim();if(!actor||actor.length>128)throw Error("Usuário inválido");clauses.push("(a.actor_id=? OR LOCATE(?,COALESCE(a.actor_name_snapshot,p.nome,''))>0 OR (a.action LIKE 'softphone.%' AND a.resource_id=?))");args.push(actor,actor,actor);}
+  if(filters.tenant){const id=Number(filters.tenant);if(!Number.isSafeInteger(id)||id<=0)throw Error("Tenant inválido");clauses.push("a.tenant_id=?");args.push(id);}
+  const resolvedOutcome="COALESCE(a.outcome,CASE WHEN a.http_status BETWEEN 200 AND 299 THEN 'unverified' ELSE 'failure' END)";
+  if(filters.outcome){if(!outcomes.includes(filters.outcome))throw Error("Resultado inválido");clauses.push(resolvedOutcome+"=?");args.push(filters.outcome);}
+  const days=filters.days==null?7:Number(filters.days);if(![1,7,30,90].includes(days))throw Error("Período inválido");
+  if(filters.from||filters.to){if(!validDate(filters.from)||!validDate(filters.to)||filters.from>filters.to||(Date.parse(filters.to)-Date.parse(filters.from))/86400000>90)throw Error("Intervalo inválido");clauses.push("a.created_at>=? AND a.created_at<DATE_ADD(?,INTERVAL 1 DAY)");args.push(filters.from,filters.to);}else{clauses.push("a.created_at>=DATE_SUB(NOW(),INTERVAL ? DAY)");args.push(days);}
+  if(filters.before){if(typeof filters.before!=="string"||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{3})?$/.test(filters.before))throw Error("Data inválida");clauses.push("a.created_at<=?");args.push(filters.before);}
+  const where=" WHERE "+clauses.join(" AND "),from=" FROM "+table+" a LEFT JOIN profiles p ON p.id=a.actor_id";
+  const [[count]]=await pool.query("SELECT COUNT(*) AS total"+from+where,args);
+  const [rows]=await pool.query("SELECT a.id,DATE_FORMAT(a.created_at,'%Y-%m-%d %H:%i:%s') AS created_at,a.actor_id,a.actor_role,a.action,a.resource_id,a.tenant_id,a.http_status,a.changes_json,a.attempted_json,a.error_code,COALESCE(a.actor_name_snapshot,p.nome) AS actor_name,"+resolvedOutcome+" AS outcome"+from+where+" ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?",[...args,limit,(page-1)*limit]);
+  return {page,limit,total:Number(count.total),items:rows.map(({changes_json,attempted_json,...row})=>({...row,changes:parseChanges(changes_json),attempted:parseAttempted(row.action,attempted_json),error_code:row.error_code||(row.outcome==="failure"?"rejected":null)})),status:snapshot()};
  }
+ async function cutoff(){const [[row]]=await pool.query("SELECT DATE_FORMAT(NOW(3),'%Y-%m-%d %H:%i:%s.%f') AS at");return row.at.slice(0,23);}
  function snapshot(){return {ready,pending,written,failed,dropped,environment:dev?"dev":"production"};}
- return {init,record,list,snapshot};
+ return {init,record,recordInTransaction,committed,list,cutoff,snapshot};
 }
 module.exports={createAudit,normalize,cleanChanges,actions};

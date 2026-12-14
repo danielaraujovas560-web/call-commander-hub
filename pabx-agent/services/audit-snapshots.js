@@ -41,7 +41,7 @@ function compare(before,after,{mode="observed",operation="update"}={}){
  return fields.length?{mode,fields}:null;
 }
 function cleanFieldChanges(changes){
- if(!changes||!["observed","configuration"].includes(changes.mode)||!Array.isArray(changes.fields))return null;
+ if(!changes||!["observed","configuration","transactional"].includes(changes.mode)||!Array.isArray(changes.fields))return null;
  const fields=[],seen=new Set();
  for(const f of changes.fields.slice(0,100)){
   if(!f||!allowed.has(f.key)||seen.has(f.key)||!["added","removed","changed","unchanged"].includes(f.state))continue;
@@ -58,10 +58,10 @@ async function readRow(pool,s,id,tenant,context={}){
  if(!s.global){where.push((s.scope||"t.tenant_id")+"=?");params.push(tenant);}
  if(s.parent){if(!idOK(context.parent))return undefined;where.push("t."+quote(s.parent)+"=?");params.push(context.parent);}
  if(s.composite){if(!idOK(context.regra)||!idOK(context.tipo))return undefined;where.push("t.regra=?","t.tipo=?");params.push(context.regra,context.tipo);}
- const [rows]=await pool.query({sql:"SELECT "+projection(s)+" FROM "+quote(s.table)+" t"+(s.join||"")+" WHERE "+where.join(" AND ")+" LIMIT 2",timeout:1500},params);
+ const [rows]=await pool.query({sql:"SELECT "+projection(s)+" FROM "+quote(s.table)+" t"+(s.join||"")+" WHERE "+where.join(" AND ")+" LIMIT 2"+(context.lock?" FOR UPDATE":""),timeout:1500},params);
  if(rows.length>1)return undefined;if(!rows.length)return null;
  const result={...rows[0]};
- for(const e of s.extra||[]){try{const extra=await readRow(pool,e,id,tenant);if(extra)Object.assign(result,extra);}catch{}}
+ for(const e of s.extra||[]){try{const extra=await readRow(pool,e,id,tenant,context);if(extra)Object.assign(result,extra);}catch{}}
  return result;
 }
 function createCapture(pool,{maxPending=16,timeout=1800}={}){

@@ -1,5 +1,6 @@
 // Explicit allowlist: no raw URLs, headers, request bodies, or response payloads are persisted.
 const {specFor,createCapture,compare}=require("../services/audit-snapshots");
+const {attemptedFields}=require("../services/audit-outcome");
 const tenantRules=require("../services/tenant-audit-rules").rules;
 const rules=[
  ["POST",/^\/tenants\/?$/,"tenants.upsert"],
@@ -35,6 +36,7 @@ function auditMiddleware(audit,{pool}={}){
  return (req,res,next)=>{
   if(req.authType!=="user"||!req.userId)return next();
   const matched=match(req.method,req.path);if(!matched)return next();
+  const attempted=attemptedFields(matched.action,req.body);
   const spec=specFor(matched.action),op=matched.action.split(".")[1],operation=op==="create"?"create":op==="delete"?"delete":"update";
   let authorized=false,before;
   const context=()=>({parent:req.params?.ura_identifier||req.path.split("/")[2],regra:req.path.split("/")[3],tipo:req.path.split("/")[4]});
@@ -42,6 +44,7 @@ function auditMiddleware(audit,{pool}={}){
   res.once("finish",()=>{
    void (async()=>{
     const detail=res.locals.adminAudit||{},status=res.statusCode,ok=status>=200&&status<300;
+    if(detail.auditCommitted===true&&ok)return;
     let changes=ok?detail.changes:null;
     const resourceId=detail.resourceId??matched.resourceId;
     const tenantId=matched.tenantScoped?(Number.isSafeInteger(Number(req.tenantId))&&Number(req.tenantId)>0?Number(req.tenantId):null):detail.tenantId??null;
@@ -51,7 +54,7 @@ function auditMiddleware(audit,{pool}={}){
      else if(operation==="delete"&&before&&after===null)changes=compare(before,null,{operation});
      else if(operation==="update"&&before&&after)changes=compare(before,after);
     }
-    await audit.record({...matched,actorId:req.userId,actorRole:req.role,status,resourceId,tenantId,changes});
+    await audit.record({...matched,actorId:req.userId,actorRole:req.role,status,resourceId,tenantId,changes,attempted,confirmed:detail.confirmed===true,noChange:detail.noChange===true});
    })().catch(()=>{});
   });
   next();
