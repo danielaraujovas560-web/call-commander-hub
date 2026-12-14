@@ -105,7 +105,6 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}
 
         <main className="flex min-w-0 flex-1 flex-col h-full overflow-hidden">
-          {isAdmin&&!isClienteRoute&&<AdminNotificationBell/>}
           <div className="min-h-0 flex-1 overflow-auto">
             <div className="mx-auto max-w-[96rem] p-6">{children}</div>
           </div>
@@ -153,7 +152,8 @@ function MainSidebar({
         )}
       </nav>
 
-      <div className="border-t p-3">
+      <div className="shrink-0 space-y-1 border-t p-3">
+        {isAdmin && <AdminNotificationBell key={pathname}/>}
         <Button variant="ghost" className="w-full justify-start" onClick={onLogout}>
           <LogOut className="mr-2 h-4 w-4" />
           Sair
