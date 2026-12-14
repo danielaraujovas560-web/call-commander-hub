@@ -99,7 +99,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <TooltipProvider delayDuration={150}>
       <div className="flex h-screen overflow-hidden bg-muted/20">
         {isClienteRoute ? (
-          <ClienteSidebar pathname={pathname} onLogout={handleLogout} />
+          <ClienteSidebar pathname={pathname} isAdmin={isAdmin} onLogout={handleLogout} />
         ) : (
           <MainSidebar pathname={pathname} isAdmin={isAdmin} onLogout={handleLogout} />
         )}
@@ -164,7 +164,7 @@ function MainSidebar({
 }
 
 // ---------- cliente-scoped sidebar ----------
-function ClienteSidebar({ pathname, onLogout }: { pathname: string; onLogout: () => void }) {
+function ClienteSidebar({ pathname, isAdmin, onLogout }: { pathname: string; isAdmin: boolean; onLogout: () => void }) {
   const fnGetCliente = useServerFn(getClienteByTenant);
   const fnGetConfiguracoes = useServerFn(getConfiguracoes);
 
@@ -284,7 +284,8 @@ function ClienteSidebar({ pathname, onLogout }: { pathname: string; onLogout: ()
         </div>
       </nav>
 
-      <div className="border-t p-3">
+      <div className="shrink-0 space-y-1 border-t p-3">
+        {isAdmin && <AdminNotificationBell key={pathname}/>}
         <Button variant="ghost" className="w-full justify-start" onClick={onLogout}>
           <LogOut className="mr-2 h-4 w-4" />
           Sair
