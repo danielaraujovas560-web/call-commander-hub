@@ -10,4 +10,8 @@ router.get("/admin/audit/export",(req,res,next)=>{if(req.authType!=="user"||!req
  try{res.json(await require("../services/audit-export").exportAudit(audit,req.query,req.query.format));}
  catch(e){res.status(e.status===400||e.status===422?e.status:503).json({error:e.status===400||e.status===422?e.message:"Exportação indisponível ou filtros inválidos."});}
 });
+const retention=require("../services/audit-retention-instance");
+const userOnly=(req,res,next)=>req.authType==="user"&&req.userId?next():res.status(403).json({error:"Acesso negado."});
+router.get("/admin/audit/retention",userOnly,requireAdmin,async(req,res)=>{res.set("Cache-Control","no-store");try{res.json(await retention.status());}catch{res.status(503).json({error:"Política indisponível."});}});
+router.put("/admin/audit/retention",userOnly,requireAdmin,async(req,res)=>{res.set("Cache-Control","no-store");try{res.json(await retention.save(req,res));}catch(e){res.status(e.status===400?400:503).json({error:e.status===400?e.message:"Não foi possível salvar a política."});}});
 module.exports=router;

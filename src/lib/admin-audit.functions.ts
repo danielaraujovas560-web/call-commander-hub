@@ -4,6 +4,7 @@ import {authenticatedAgentFetch} from "@/lib/agent.server";
 export const auditLabels:Record<string,string>={
   "auth.login": "Login no painel",
   "audit.export": "Exportação de auditoria",
+  "audit.retention": "Política de retenção",
   "auth.logout": "Logout do painel",
   "softphone.login": "Login do softphone",
   "softphone.refresh": "Renovação de sessão do softphone",
@@ -97,7 +98,7 @@ export const auditLabels:Record<string,string>={
   "integrations.delete": "Integrações · Exclusão"
 };
 export const auditResources:Record<string,string>={auth:'Autenticação',softphone:'Softphone',audit:'Auditoria',tenants:'Vínculos / tenants',notifications:'Notificações',diagnostics:'Diagnóstico',recordings:'Gravações',cdr:'CDR',siptrace:'SIP Trace',conferences:'Conferências',users:'Usuários',clients:'Clientes',config:'Configurações',firewall:'Firewall',extensions:'Ramais',queues:'Filas',queue_members:'Agentes de fila',ivrs:'URAs',ivr_options:'Opções de URA',rules:'Regras',extension_schedule:'Horário de ramais',tenant_blacklist:'Blacklist do cliente',integrations:'Integrações',audio:'Áudios',trunks:'Troncos',routing:'Roteamento',schedule:'Horário de atendimento',ai:'IA',voices:'Vozes IA',surveys:'Pesquisa de satisfação'};
-export const auditOperations:Record<string,string>={create:'Criação',update:'Alteração',delete:'Exclusão',bulk_create:'Criação em lote',bulk_delete:'Exclusão em lote',login:'Login',logout:'Logout',refresh:'Renovação de sessão',export:'Exportação',upsert:'Cadastro / atualização',read:'Leitura',simulation:'Simulação',access:'Consulta',ai_access:'Consulta de IA',mute:'Controle de áudio',role:'Alteração de perfil',link:'Vínculo',unlink:'Desvínculo',limits:'Alteração de limites',ack:'Reconhecimento',configure:'Configuração',test:'Teste',connect:'Conexão',disconnect:'Desconexão',password:'Redefinição de senha',active:'Ativação / desativação',predefined:'Regras predefinidas',members:'Alteração de membros'};
+export const auditOperations:Record<string,string>={create:'Criação',update:'Alteração',delete:'Exclusão',bulk_create:'Criação em lote',bulk_delete:'Exclusão em lote',login:'Login',logout:'Logout',refresh:'Renovação de sessão',export:'Exportação',retention:'Política de retenção',upsert:'Cadastro / atualização',read:'Leitura',simulation:'Simulação',access:'Consulta',ai_access:'Consulta de IA',mute:'Controle de áudio',role:'Alteração de perfil',link:'Vínculo',unlink:'Desvínculo',limits:'Alteração de limites',ack:'Reconhecimento',configure:'Configuração',test:'Teste',connect:'Conexão',disconnect:'Desconexão',password:'Redefinição de senha',active:'Ativação / desativação',predefined:'Regras predefinidas',members:'Alteração de membros'};
 export type AuditFilters={category:string;operation:string;page:number;days:number;action:string;actor:string;tenant:string;resource:string;outcome:string;from:string;to:string};
 export type AuditOutcome="success"|"failure"|"unchanged"|"observed"|"unverified";
 export const auditOutcomeLabels:Record<AuditOutcome,string>={success:"Concluído",failure:"Falha",unchanged:"Sem alteração",observed:"Alteração observada",unverified:"Não confirmado"};
@@ -119,3 +120,7 @@ export const exportAdminAudit=createServerFn({method:"GET"}).middleware([require
  const params=auditParams(data.filters);params.set("format",data.format);
  return authenticatedAgentFetch<{filename:string;content:string;count:number}>(context,"/admin/audit/export?"+params,{timeoutMs:30000});
 });
+
+export type AuditRetention={days:number;environment:string;lastRun:string|null;lastDeleted:number;lastError:boolean;running:boolean};
+export const getAuditRetention=createServerFn({method:"GET"}).middleware([requireAuth]).handler(async({context})=>{if(context.role!=="admin")throw Error("Acesso restrito.");return authenticatedAgentFetch<AuditRetention>(context,"/admin/audit/retention");});
+export const saveAuditRetention=createServerFn({method:"POST"}).middleware([requireAuth]).validator((data:{days:number;confirm:boolean})=>data).handler(async({context,data})=>{if(context.role!=="admin")throw Error("Acesso restrito.");return authenticatedAgentFetch<AuditRetention>(context,"/admin/audit/retention",{method:"PUT",body:data});});

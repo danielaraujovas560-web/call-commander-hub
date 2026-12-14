@@ -42,6 +42,7 @@ router.get("/config-geral", async (req, res) => {
 
 router.put("/config-geral/:chave", requireAdmin, async (req, res) => {
   const chave = req.params.chave;
+  if (chave.startsWith("auditoria.retencao")) return res.status(403).json({error:"Use as configurações de auditoria."});
   if (chave.startsWith("diagnostico.notificacoes") || chave.startsWith("modulos.diagnostico")) return res.status(403).json({error:"Use as configurações administrativas de diagnóstico."});
   if(req.body?.valor===undefined||req.body.valor===null)return res.status(400).json({error:"Informe o valor da configuração."});
   const valor = String(req.body.valor);
