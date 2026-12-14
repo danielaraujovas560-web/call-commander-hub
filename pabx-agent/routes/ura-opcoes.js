@@ -1,3 +1,4 @@
+const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -17,8 +18,11 @@ router.post("/uras/:ura_identifier/opcoes", async (req, res) => {
     });
   }
 
+  let conn;
   try {
-    const [own] = await pool.query(
+    conn=await pool.getConnection();
+    await conn.beginTransaction();
+    const [own] = await conn.query(
       `SELECT ura_identifier
        FROM uras
        WHERE ura_identifier = ?
@@ -34,7 +38,7 @@ router.post("/uras/:ura_identifier/opcoes", async (req, res) => {
 
     const chaveValor = String(chave).trim();
 
-    const [r] = await pool.query(
+    const [r] = await conn.query(
       `INSERT INTO ura_opcoes (
           ura_identifier,
           chave,
@@ -52,7 +56,8 @@ router.post("/uras/:ura_identifier/opcoes", async (req, res) => {
       ],
     );
 
-    res.locals.adminAudit={resourceId:String(r.insertId),snapshotContext:{parent:uraIdentifier}};
+    const mutation=await prepareMutation(conn,req,"ivr_options.create",r.insertId,{operation:"create",context:{parent:uraIdentifier}});
+    await commitMutation(conn,req,res,mutation,{status:200});
     res.json({
       ok: true,
       id: r.insertId,
@@ -60,10 +65,11 @@ router.post("/uras/:ura_identifier/opcoes", async (req, res) => {
       chave: chaveValor,
     });
   } catch (e) {
+    if(e.status)return res.status(e.status).json({error:e.message});
     res.status(500).json({
       error: String(e.message || e),
     });
-  }
+  } finally {if(conn){try{await conn.rollback();}finally{conn.release();}}}
 });
 
 router.put("/uras/:ura_identifier/opcoes/:id", async (req, res) => {
@@ -105,12 +111,14 @@ router.put("/uras/:ura_identifier/opcoes/:id", async (req, res) => {
     vals.push(String(destino));
   }
 
-  if (!sets.length) {
-    return res.json({ ok: true });
-  }
 
+  let conn;
   try {
-    const [result] = await pool.query(
+    conn=await pool.getConnection();
+    await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"ivr_options.update",id,{operation:"update",context:{parent:uraIdentifier}});
+    if(!sets.length){await commitMutation(conn,req,res,mutation);return res.json({ok:true});}
+    const [result] = await conn.query(
       `UPDATE ura_opcoes o
        INNER JOIN uras u
          ON u.ura_identifier = o.ura_identifier
@@ -127,14 +135,16 @@ router.put("/uras/:ura_identifier/opcoes/:id", async (req, res) => {
       });
     }
 
+    await commitMutation(conn,req,res,mutation,{status:200});
     res.json({
       ok: true,
     });
   } catch (e) {
+    if(e.status)return res.status(e.status).json({error:e.message});
     res.status(500).json({
       error: String(e.message || e),
     });
-  }
+  } finally {if(conn){try{await conn.rollback();}finally{conn.release();}}}
 });
 
 router.delete("/uras/:ura_identifier/opcoes/:id", async (req, res) => {
@@ -151,8 +161,12 @@ router.delete("/uras/:ura_identifier/opcoes/:id", async (req, res) => {
     });
   }
 
+  let conn;
   try {
-    const [result] = await pool.query(
+    conn=await pool.getConnection();
+    await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"ivr_options.delete",id,{operation:"delete",context:{parent:uraIdentifier}});
+    const [result] = await conn.query(
       `DELETE o
        FROM ura_opcoes o
        INNER JOIN uras u
@@ -169,14 +183,16 @@ router.delete("/uras/:ura_identifier/opcoes/:id", async (req, res) => {
       });
     }
 
+    await commitMutation(conn,req,res,mutation,{status:200});
     res.json({
       ok: true,
     });
   } catch (e) {
+    if(e.status)return res.status(e.status).json({error:e.message});
     res.status(500).json({
       error: String(e.message || e),
     });
-  }
+  } finally {if(conn){try{await conn.rollback();}finally{conn.release();}}}
 });
 
 module.exports = router;

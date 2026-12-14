@@ -1,3 +1,4 @@
+const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -45,9 +46,12 @@ router.post("/regra-horario", async (req, res) => {
   const slug = slugName(String(b.nome));
   if (!slug) return res.status(400).json({ error: "Nome da regra inválida" });
   const regraHorario = `rh${tenant}-${slug}`;
+  let conn;
   try {
-    const [r] = await pool.query(
-      `INSERT INTO regra_horario (regra_horario, tenant_id, nome, dias, hora_inicial, hora_final, acao_dentro, destino_dentro, acao_fora, destino_fora)
+    conn=await pool.getConnection();
+    await conn.beginTransaction();
+    const [r] = await conn.query(
+      `INSERT INTO regra_horario (regra_identifier, tenant_id, nome, dias, hora_inicial, hora_final, acao_dentro, destino_dentro, acao_fora, destino_fora)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         regraHorario,
@@ -62,10 +66,13 @@ router.post("/regra-horario", async (req, res) => {
         String(b.destino_fora).slice(0, 100),
       ],
     );
+    const mutation=await prepareMutation(conn,req,"schedule.create",regraHorario,{operation:"create"});
+    await commitMutation(conn,req,res,mutation,{status:200});
     res.json({ ok: true, id: r.insertId });
   } catch (e) {
+    if(e.status)return res.status(e.status).json({error:e.message});
     res.status(500).json({ error: String(e.message || e) });
-  }
+  } finally {if(conn){try{await conn.rollback();}finally{conn.release();}}}
 });
 
 router.put("/regra-horario/:regra_identifier", async (req, res) => {
@@ -95,8 +102,12 @@ router.put("/regra-horario/:regra_identifier", async (req, res) => {
   const slug = slugName(String(b.nome));
   if (!slug) return res.status(400).json({ error: "Nome da regra inválida" });
   const newRegraIdentifier = `rh${tenant}-${slug}`;
+  let conn;
   try {
-    await pool.query(
+    conn=await pool.getConnection();
+    await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"schedule.update",regraIdentifier,{operation:"update"});
+    await conn.query(
       `UPDATE regra_horario SET regra_identifier=?, nome=?, dias=?, hora_inicial=?, hora_final=?, acao_dentro=?, destino_dentro=?, acao_fora=?, destino_fora=?
        WHERE regra_identifier = ? AND tenant_id = ?`,
       [
@@ -113,11 +124,12 @@ router.put("/regra-horario/:regra_identifier", async (req, res) => {
         tenant,
       ],
     );
-    res.locals.adminAudit={newResourceId:newRegraIdentifier};
+    await commitMutation(conn,req,res,mutation,{status:200,newId:newRegraIdentifier});
     res.json({ ok: true });
   } catch (e) {
+    if(e.status)return res.status(e.status).json({error:e.message});
     res.status(500).json({ error: String(e.message || e) });
-  }
+  } finally {if(conn){try{await conn.rollback();}finally{conn.release();}}}
 });
 
 router.delete("/regra-horario/:regra_identifier", async (req, res) => {
@@ -125,15 +137,21 @@ router.delete("/regra-horario/:regra_identifier", async (req, res) => {
   if (!tenant) return;
   const regraHorario = req.params.regra_identifier;
   if (!regraHorario) return res.status(400).json({ error: "É obrigatório enviar a regra" });
+  let conn;
   try {
-    await pool.query(`DELETE FROM regra_horario WHERE regra_identifier = ? AND tenant_id = ?`, [
+    conn=await pool.getConnection();
+    await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"schedule.delete",regraHorario,{operation:"delete"});
+    await conn.query(`DELETE FROM regra_horario WHERE regra_identifier = ? AND tenant_id = ?`, [
       regraHorario,
       tenant,
     ]);
+    await commitMutation(conn,req,res,mutation,{status:200});
     res.json({ ok: true });
   } catch (e) {
+    if(e.status)return res.status(e.status).json({error:e.message});
     res.status(500).json({ error: String(e.message || e) });
-  }
+  } finally {if(conn){try{await conn.rollback();}finally{conn.release();}}}
 });
 
 module.exports = router;
