@@ -41,7 +41,7 @@ function Result({item}:{item:AuditItem}){const color=item.outcome==="success"?"b
 function Filter({label,value,onChange,options}:{label:string;value:string;onChange:(v:string)=>void;options:[string,string][]}){return <div className="min-w-0 space-y-1.5"><p className="text-xs font-medium text-muted-foreground">{label}</p><Select value={value||"all"} onValueChange={v=>onChange(v==="all"?"":v)}><SelectTrigger aria-label={label} className="bg-background"><SelectValue/></SelectTrigger><SelectContent>{options.map(([v,l])=><SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent></Select></div>;}
 function AuditPage(){
  const {user}=Route.useRouteContext();
- const storageKey="pabx:audit:period:v1:"+String(user?.id??"");
+ const storageKey="pabx:audit:period:v1:"+String(user?.userId??"");
  const [restored,setRestored]=useState(false);
  const [draft,setDraft]=useState(initial),[filters,setFilters]=useState(initial),[selected,setSelected]=useState<AuditItem|null>(null);
  useEffect(()=>{let period={days:7,from:"",to:""};try{const p=JSON.parse(localStorage.getItem(storageKey)||"null");if(p&&[1,7,30,90].includes(p.days))period={days:p.days,from:"",to:""};else if(p?.days===0&&/^\d{4}-\d{2}-\d{2}$/.test(p.from)&&/^\d{4}-\d{2}-\d{2}$/.test(p.to)&&p.from<=p.to&&Date.parse(p.to)-Date.parse(p.from)<=90*86400000)period=p;}catch{}setDraft({...initial,...period});setFilters({...initial,...period});setRestored(true);},[storageKey]);
