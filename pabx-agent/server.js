@@ -168,7 +168,10 @@ onAmiConnect(async () => {
 
 const app = express();
 app.set("trust proxy", 1);
-app.use(express.json({ limit: AUDIO_UPLOAD_LIMIT }));
+app.use(express.json({
+  limit: AUDIO_UPLOAD_LIMIT,
+  verify: hmacMiddleware.markJsonPayload,
+}));
 app.use(
   rateLimit({
     windowMs: 60_000,
