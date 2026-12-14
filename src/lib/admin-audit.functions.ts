@@ -96,14 +96,16 @@ export const auditLabels:Record<string,string>={
   "integrations.update": "Integrações · Alteração",
   "integrations.delete": "Integrações · Exclusão"
 };
-export type AuditFilters={page:number;days:number;action:string;actor:string;tenant:string;resource:string;outcome:string;from:string;to:string};
+export const auditResources:Record<string,string>={auth:'Autenticação',softphone:'Softphone',audit:'Auditoria',tenants:'Vínculos / tenants',notifications:'Notificações',diagnostics:'Diagnóstico',recordings:'Gravações',cdr:'CDR',siptrace:'SIP Trace',conferences:'Conferências',users:'Usuários',clients:'Clientes',config:'Configurações',firewall:'Firewall',extensions:'Ramais',queues:'Filas',queue_members:'Agentes de fila',ivrs:'URAs',ivr_options:'Opções de URA',rules:'Regras',extension_schedule:'Horário de ramais',tenant_blacklist:'Blacklist do cliente',integrations:'Integrações',audio:'Áudios',trunks:'Troncos',routing:'Roteamento',schedule:'Horário de atendimento',ai:'IA',voices:'Vozes IA',surveys:'Pesquisa de satisfação'};
+export const auditOperations:Record<string,string>={create:'Criação',update:'Alteração',delete:'Exclusão',bulk_create:'Criação em lote',bulk_delete:'Exclusão em lote',login:'Login',logout:'Logout',refresh:'Renovação de sessão',export:'Exportação',upsert:'Cadastro / atualização',read:'Leitura',simulation:'Simulação',access:'Consulta',ai_access:'Consulta de IA',mute:'Controle de áudio',role:'Alteração de perfil',link:'Vínculo',unlink:'Desvínculo',limits:'Alteração de limites',ack:'Reconhecimento',configure:'Configuração',test:'Teste',connect:'Conexão',disconnect:'Desconexão',password:'Redefinição de senha',active:'Ativação / desativação',predefined:'Regras predefinidas',members:'Alteração de membros'};
+export type AuditFilters={category:string;operation:string;page:number;days:number;action:string;actor:string;tenant:string;resource:string;outcome:string;from:string;to:string};
 export type AuditOutcome="success"|"failure"|"unchanged"|"observed"|"unverified";
 export const auditOutcomeLabels:Record<AuditOutcome,string>={success:"Concluído",failure:"Falha",unchanged:"Sem alteração",observed:"Alteração observada",unverified:"Não confirmado"};
 export const auditErrorLabels:Record<string,string>={validation:"Dados obrigatórios ausentes ou inválidos",authentication:"Autenticação inválida",forbidden:"Acesso não autorizado",not_found:"Recurso não encontrado",conflict:"Conflito ou duplicidade",rate_limited:"Limite de requisições excedido",server_error:"Falha no processamento ou na persistência",rejected:"Operação rejeitada"};
 export type AuditValue=string|number|boolean|null;
 export type AuditField={key:string;before:AuditValue;after:AuditValue;state:"added"|"removed"|"changed"|"unchanged";protected:boolean};
 export type AuditChanges={key:string;before:AuditValue;after:AuditValue}|{mode:"observed"|"configuration"|"transactional";fields:AuditField[]};
-export type AuditItem={id:string;created_at:string;actor_id:string|null;actor_name:string|null;actor_role:string|null;action:string;resource_id:string|null;tenant_id:number|null;http_status:number;outcome:AuditOutcome;error_code:string|null;attempted:string[];changes:AuditChanges|null};
+export type AuditItem={id:string;created_at:string;actor_id:string|null;actor_name:string|null;actor_role:string|null;action:string;resource_id:string|null;tenant_id:number|null;client_name?:string|null;http_status:number;outcome:AuditOutcome;error_code:string|null;attempted:string[];changes:AuditChanges|null};
 export type AuditPage={page:number;limit:number;total:number;items:AuditItem[];status:{ready:boolean;pending:number;written:number;failed:number;dropped:number;environment:string}};
 export const getAdminAudit=createServerFn({method:"GET"}).middleware([requireAuth]).validator((data:AuditFilters)=>data).handler(async({context,data})=>{
  if(context.role!=="admin")throw Error("Acesso restrito.");
@@ -111,7 +113,7 @@ export const getAdminAudit=createServerFn({method:"GET"}).middleware([requireAut
  return authenticatedAgentFetch<AuditPage>(context,"/admin/audit?"+params);
 });
 
-function auditParams(data:AuditFilters){const params=new URLSearchParams({page:String(data.page),days:String(data.days||7),limit:"50"});for(const key of ["action","actor","tenant","resource","outcome","from","to"] as const){if(data[key])params.set(key,data[key].trim());}return params;}
+function auditParams(data:AuditFilters){const params=new URLSearchParams({page:String(data.page),days:String(data.days||7),limit:"50"});for(const key of ["action","category","operation","actor","tenant","resource","outcome","from","to"] as const){if(data[key])params.set(key,data[key].trim());}return params;}
 export const exportAdminAudit=createServerFn({method:"GET"}).middleware([requireAuth]).validator((data:{filters:AuditFilters;format:"csv"|"xlsx"})=>data).handler(async({context,data})=>{
  if(context.role!=="admin")throw Error("Acesso restrito.");
  const params=auditParams(data.filters);params.set("format",data.format);

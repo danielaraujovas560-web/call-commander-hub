@@ -46,10 +46,11 @@ function createAudit({pool,dev=process.env.DIAGNOSTICS_SIMULATION==="true",maxPe
   await init();
   const limit=Math.min(100,Math.max(1,Number.isSafeInteger(Number(filters.limit))?Number(filters.limit):50)),page=Math.min(10000,Math.max(1,Number.isSafeInteger(Number(filters.page))?Number(filters.page):1));
   const clauses=[],args=[];
+  for(const [key,index] of [["category",0],["operation",1]]){if(filters[key]){const matching=[...actions].filter(a=>a.split(".")[index]===filters[key]);if(!matching.length)throw Error("Filtro inválido");clauses.push("a.action IN ("+matching.map(()=>"?").join(",")+")");args.push(...matching);}}
   if(filters.action){if(!actions.has(filters.action))throw Error("Ação inválida");clauses.push("a.action=?");args.push(filters.action);}
   if(filters.resource){const resource=identifier(filters.resource);if(!resource)throw Error("Recurso inválido");clauses.push("a.resource_id=?");args.push(resource);}
   if(filters.actor){const actor=String(filters.actor).trim();if(!actor||actor.length>128)throw Error("Usuário inválido");clauses.push("(a.actor_id=? OR LOCATE(?,COALESCE(a.actor_name_snapshot,p.nome,''))>0 OR (a.action LIKE 'softphone.%' AND a.resource_id=?))");args.push(actor,actor,actor);}
-  if(filters.tenant){const id=Number(filters.tenant);if(!Number.isSafeInteger(id)||id<=0)throw Error("Tenant inválido");clauses.push("a.tenant_id=?");args.push(id);}
+  if(filters.tenant){const term=String(filters.tenant).trim();if(!term||term.length>128)throw Error("Cliente inválido");clauses.push("(CAST(a.tenant_id AS CHAR)=? OR EXISTS(SELECT 1 FROM clientes c WHERE c.tenant_id=a.tenant_id AND LOCATE(?,c.razao_social)>0))");args.push(term,term);}
   const resolvedOutcome="COALESCE(a.outcome,CASE WHEN a.http_status NOT BETWEEN 200 AND 299 THEN 'failure' WHEN a.action IN ('auth.login','auth.logout','softphone.login','softphone.refresh','softphone.logout') THEN 'success' ELSE 'unverified' END)";
   if(filters.outcome){if(!outcomes.includes(filters.outcome))throw Error("Resultado inválido");clauses.push(resolvedOutcome+"=?");args.push(filters.outcome);}
   const days=filters.days==null?7:Number(filters.days);if(![1,7,30,90].includes(days))throw Error("Período inválido");
@@ -57,7 +58,7 @@ function createAudit({pool,dev=process.env.DIAGNOSTICS_SIMULATION==="true",maxPe
   if(filters.before){if(typeof filters.before!=="string"||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{3})?$/.test(filters.before))throw Error("Data inválida");clauses.push("a.created_at<=?");args.push(filters.before);}
   const where=" WHERE "+clauses.join(" AND "),from=" FROM "+table+" a LEFT JOIN profiles p ON p.id=a.actor_id";
   const [[count]]=await pool.query("SELECT COUNT(*) AS total"+from+where,args);
-  const [rows]=await pool.query("SELECT a.id,DATE_FORMAT(a.created_at,'%Y-%m-%d %H:%i:%s') AS created_at,a.actor_id,a.actor_role,a.action,a.resource_id,a.tenant_id,a.http_status,a.changes_json,a.attempted_json,a.error_code,COALESCE(a.actor_name_snapshot,p.nome) AS actor_name,"+resolvedOutcome+" AS outcome"+from+where+" ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?",[...args,limit,(page-1)*limit]);
+  const [rows]=await pool.query("SELECT a.id,DATE_FORMAT(a.created_at,'%Y-%m-%d %H:%i:%s') AS created_at,a.actor_id,a.actor_role,a.action,a.resource_id,a.tenant_id,(SELECT c.razao_social FROM clientes c WHERE c.tenant_id=a.tenant_id ORDER BY c.id LIMIT 1) AS client_name,a.http_status,a.changes_json,a.attempted_json,a.error_code,COALESCE(a.actor_name_snapshot,p.nome) AS actor_name,"+resolvedOutcome+" AS outcome"+from+where+" ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?",[...args,limit,(page-1)*limit]);
   return {page,limit,total:Number(count.total),items:rows.map(({changes_json,attempted_json,...row})=>({...row,changes:parseChanges(changes_json),attempted:parseAttempted(row.action,attempted_json),error_code:row.error_code||(row.outcome==="failure"?"rejected":null)})),status:snapshot()};
  }
  async function cutoff(){const [[row]]=await pool.query("SELECT DATE_FORMAT(NOW(3),'%Y-%m-%d %H:%i:%s.%f') AS at");return row.at.slice(0,23);}
