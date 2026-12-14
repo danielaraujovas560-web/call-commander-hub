@@ -1,3 +1,4 @@
+const { panelUser } = require("../services/audited-write");
 const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
@@ -153,7 +154,7 @@ router.get("/uras/destinos", async (req, res) => {
   }
 });
 
-router.post("/uras", async (req, res) => {
+router.post("/uras", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
 
@@ -195,8 +196,14 @@ router.post("/uras", async (req, res) => {
   const slug = slugName(nome);
   const uraIdentifier = `u${tenant}-${slug}`;
 
+  const conn = await pool.getConnection();
   try {
-    const [dup] = await pool.query(
+    await conn.beginTransaction();
+    const [parent] = tipo === "IA"
+      ? await conn.query("SELECT id FROM ia WHERE tenant_id=? AND id=? FOR UPDATE", [tenant, ia_id])
+      : await conn.query("SELECT audio_identifier FROM audios WHERE tenant_id=? AND audio_identifier=? AND tipo='normal' FOR UPDATE", [tenant, audio]);
+    if (!parent.length) throw Object.assign(Error("IA ou áudio não encontrado neste cliente."), { status: 400 });
+    const [dup] = await conn.query(
       `SELECT ura_identifier
        FROM uras
        WHERE tenant_id = ?
@@ -206,12 +213,13 @@ router.post("/uras", async (req, res) => {
     );
 
     if (dup.length) {
+      await conn.rollback();
       return res.status(409).json({
         error: "Já existe uma URA com esse nome neste tenant",
       });
     }
 
-    const [r] = await pool.query(
+    await conn.query(
       `INSERT INTO uras (
           ura_identifier,
           tenant_id,
@@ -241,19 +249,21 @@ router.post("/uras", async (req, res) => {
       ],
     );
 
-    res.locals.adminAudit={resourceId:uraIdentifier};
+    const mutation = await prepareMutation(conn, req, "ivrs.create", uraIdentifier, { operation: "create" });
+    await commitMutation(conn, req, res, mutation);
     res.json({
       ok: true,
-      ura_identifier: r.ura_identifier,
+      ura_identifier: uraIdentifier,
     });
   } catch (e) {
-    res.status(500).json({
-      error: String(e.message || e),
-    });
+    await conn.rollback();
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Falha ao cadastrar URA." });
+  } finally {
+    conn.release();
   }
 });
 
-router.put("/uras/:ura_identifier", async (req, res) => {
+router.put("/uras/:ura_identifier", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
 
@@ -450,7 +460,7 @@ router.put("/uras/:ura_identifier", async (req, res) => {
   } finally {if(!committed)await conn.rollback();conn.release();}
 });
 
-router.delete("/uras/:ura_identifier", async (req, res) => {
+router.delete("/uras/:ura_identifier", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
 
@@ -482,7 +492,7 @@ router.delete("/uras/:ura_identifier", async (req, res) => {
   } finally {if(!committed)await conn.rollback();conn.release();}
 });
 
-router.put("/uras/:ura_identifier/ativo", async (req, res) => {
+router.put("/uras/:ura_identifier/ativo", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
 

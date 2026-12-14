@@ -1,3 +1,4 @@
+const { panelUser } = require("../services/audited-write");
 const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
@@ -75,11 +76,11 @@ router.get("/filas", async (req, res) => {
       })),
     });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Falha ao processar a fila." });
   }
 });
 
-router.post("/filas", async (req, res) => {
+router.post("/filas", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
   const {
@@ -171,19 +172,19 @@ router.post("/filas", async (req, res) => {
       ],
     );
 
-    await conn.commit();
+    const mutation = await prepareMutation(conn, req, "queues.create", name, { operation: "create" });
+    await commitMutation(conn, req, res, mutation);
     await amiQueueReloadParameters(name);
-    res.locals.adminAudit={resourceId:String(name)};
     res.json({ ok: true, name });
   } catch (e) {
     await conn.rollback();
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Falha ao processar a fila." });
   } finally {
     conn.release();
   }
 });
 
-router.put("/filas/:name", async (req, res) => {
+router.put("/filas/:name", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
   const name = req.params.name;
@@ -348,7 +349,7 @@ router.put("/filas/:name", async (req, res) => {
   }
 });
 
-router.delete("/filas/:name", async (req, res) => {
+router.delete("/filas/:name", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
   const name = req.params.name;
@@ -392,12 +393,17 @@ router.delete("/filas/:name", async (req, res) => {
 
     const [agentes] = await conn.query(
       `SELECT interface FROM filas_agentes WHERE tenant_id = ? AND queue = ?`,
-      [tenant, name],
+      [String(tenant), name],
     );
+    await conn.query(`DELETE FROM filas WHERE name = ? AND tenant_id = ?`, [name, String(tenant)]);
+
+    await commitMutation(conn,req,res,mutation,{newId:name});
+    let applicationPending = false;
     for (const a of agentes) {
       try {
         await amiCommand(`queue remove member ${a.interface} from ${f.name}`);
       } catch (e) {
+        applicationPending = true;
         console.error(
           `[ami] remover agente ${a.interface} da fila ${f.name} falhou:`,
           e.message || e,
@@ -405,11 +411,8 @@ router.delete("/filas/:name", async (req, res) => {
       }
     }
 
-    await conn.query(`DELETE FROM filas WHERE name = ? AND tenant_id = ?`, [name, String(tenant)]);
-
-    await commitMutation(conn,req,res,mutation,{newId:name});
     await amiQueueReloadParameters(name);
-    res.json({ ok: true });
+    res.json({ ok: true, applicationPending });
   } catch (e) {
     await conn.rollback();
     res.status(e.status||500).json({ error: String(e.message || e) });
@@ -418,7 +421,7 @@ router.delete("/filas/:name", async (req, res) => {
   }
 });
 
-router.put("/filas/:name/ativo", async (req, res) => {
+router.put("/filas/:name/ativo", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
 
@@ -433,19 +436,23 @@ router.put("/filas/:name/ativo", async (req, res) => {
 
   try {
     const conn=await pool.getConnection();
-    let result;
-    try{await conn.beginTransaction();const [before]=await conn.query("SELECT ativo FROM filas WHERE name=? AND tenant_id=? FOR UPDATE",[name,String(tenant)]);[result]=await conn.query("UPDATE filas SET ativo=? WHERE name=? AND tenant_id=?",[ativo?1:0,name,String(tenant)]);await conn.commit();if(before.length)res.locals.adminAudit={changes:{key:"ativo",before:before[0].ativo,after:ativo}};}catch(e){await conn.rollback();throw e;}finally{conn.release();}
-
-    if (result.affectedRows === 0) {
-      return res.status(404).json({
-        error: "Fila não encontrada",
-      });
+    try {
+      await conn.beginTransaction();
+      const mutation = await prepareMutation(conn, req, "queues.active", name, { specAction: "queues.update" });
+      await conn.query("UPDATE filas SET ativo=? WHERE name=? AND tenant_id=?", [ativo ? 1 : 0, name, String(tenant)]);
+      await commitMutation(conn, req, res, mutation);
+    } catch (error) {
+      await conn.rollback();
+      throw error;
+    } finally {
+      conn.release();
     }
 
-    if (ativo) {
-      await restoreQueueMembers(name);
-    } else {
-      await queueRefresh(name);
+    try {
+      if (ativo) await restoreQueueMembers(name);
+      else await queueRefresh(name);
+    } catch {
+      return res.json({ ok: true, applicationPending: true });
     }
 
     res.json({ ok: true });

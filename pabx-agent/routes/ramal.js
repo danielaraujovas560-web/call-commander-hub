@@ -1,3 +1,4 @@
+const { panelUser } = require("../services/audited-write");
 const {prepareMutation,commitMutation,stageMutation,finishMutations}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
@@ -90,7 +91,20 @@ router.get("/ramais", async (req, res) => {
   }
 });
 
-router.post("/ramais", async (req, res) => {
+async function checkExtensionLinks(conn, tenant, endpointId) {
+  const [rows] = await conn.query(
+    "SELECT 1 FROM ramais_grupo_horario WHERE tenant_id=? AND ramal=? LIMIT 1 FOR UPDATE",
+    [tenant, endpointId],
+  );
+  const [agents] = await conn.query(
+    "SELECT 1 FROM filas_agentes WHERE tenant_id=? AND interface=? LIMIT 1 FOR UPDATE",
+    [String(tenant), `Local/${endpointId}@fila-membro`],
+  );
+  if (rows.length || agents.length)
+    throw Object.assign(Error("Desvincule o ramal dos horários e filas antes de excluir."), { status: 409 });
+}
+
+router.post("/ramais", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
   let {
@@ -206,9 +220,9 @@ router.post("/ramais", async (req, res) => {
       [mobileEndpointId, mobileEndpointId, mobileAuthId, String(tenant), String(tenant)],
     );
 
-    await conn.commit();
+    const mutation = await prepareMutation(conn, req, "extensions.create", endpointId, { operation: "create" });
+    await commitMutation(conn, req, res, mutation);
     amiPjsipReload();
-    res.locals.adminAudit={resourceId:String(endpointId)};
     res.json({
       ramal: {
         ramal,
@@ -232,13 +246,13 @@ router.post("/ramais", async (req, res) => {
     });
   } catch (e) {
     await conn.rollback();
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(500).json({ error: "Falha ao cadastrar ramal." });
   } finally {
     conn.release();
   }
 });
 
-router.post("/ramais/lote", async (req, res) => {
+router.post("/ramais/lote", panelUser, async (req, res) => {
   console.log("Entrou no post");
 
   const tenant = req.tenantId;
@@ -579,7 +593,7 @@ router.post("/ramais/lote", async (req, res) => {
   }
 });
 
-router.put("/ramais/:endpoint_id", async (req, res) => {
+router.put("/ramais/:endpoint_id", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
   const endpointId = req.params.endpoint_id;
@@ -699,7 +713,7 @@ router.put("/ramais/:endpoint_id", async (req, res) => {
   }
 });
 
-router.delete("/ramais/lote", async (req, res) => {
+router.delete("/ramais/lote", panelUser, async (req, res) => {
   console.log("Entrou no delete lote");
   const tenant = req.tenantId;
 
@@ -738,6 +752,7 @@ router.delete("/ramais/lote", async (req, res) => {
 
     for (const endpointId of endpoints) {
       const mutation=await prepareMutation(conn,req,"extensions.bulk_delete",endpointId,{operation:"delete",specAction:"extensions.delete"});
+      await checkExtensionLinks(conn, tenant, endpointId);
       const webEndpointId = `${endpointId}-web`;
       const mobileEndpointId = `${endpointId}-mobile`;
 
@@ -811,7 +826,7 @@ router.delete("/ramais/lote", async (req, res) => {
   }
 });
 
-router.delete("/ramais/:endpoint_id", async (req, res) => {
+router.delete("/ramais/:endpoint_id", panelUser, async (req, res) => {
   console.log("Entrou no delete simples");
   const tenant = req.tenantId;
   if (!tenant) return;
@@ -825,6 +840,7 @@ router.delete("/ramais/:endpoint_id", async (req, res) => {
   try {
     await conn.beginTransaction();
     const mutation=await prepareMutation(conn,req,"extensions.delete",endpointId,{operation:"delete"});
+    await checkExtensionLinks(conn, tenant, endpointId);
     const authId = `auth-${endpointId}`;
     await conn.query(`DELETE FROM ps_endpoints WHERE id = ?`, [endpointId]);
     await conn.query(`DELETE FROM ps_auths     WHERE id = ?`, [authId]);
@@ -850,7 +866,7 @@ router.delete("/ramais/:endpoint_id", async (req, res) => {
   }
 });
 
-router.post("/ramais/generate-password", async (req, res) => {
+router.post("/ramais/generate-password", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
   const endpointId = req.body.endpoint_id;

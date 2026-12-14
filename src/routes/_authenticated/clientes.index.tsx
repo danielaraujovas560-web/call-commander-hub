@@ -329,8 +329,9 @@ function DeleteButton({ cliente, onDone }: { cliente: Cliente; onDone: () => voi
   const fn = useServerFn(deleteCliente);
   const mut = useMutation({
     mutationFn: () => fn({ data: { id: cliente.id } }),
-    onSuccess: () => {
-      toast.success("Cliente removido");
+    onSuccess: (result) => {
+      if (result.cleanupPending) toast.warning("Cliente removido. Confira os agentes das filas no servidor.");
+      else toast.success("Cliente removido");
       setOpen(false);
       onDone();
     },

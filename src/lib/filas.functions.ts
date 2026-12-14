@@ -148,8 +148,7 @@ export const deleteFila = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
-    await authenticatedAgentFetch(context, `/filas/${data.name}`, { method: "DELETE", tenantId });
-    return { ok: true };
+    return await authenticatedAgentFetch<{ ok: true; applicationPending?: boolean }>(context, `/filas/${data.name}`, { method: "DELETE", tenantId });
   });
 
 export const toggleFilaAtivo = createServerFn({ method: "POST" })
@@ -157,12 +156,11 @@ export const toggleFilaAtivo = createServerFn({ method: "POST" })
   .validator((d: unknown) => ToggleFilaAtivoInput.parse(d))
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
-    await authenticatedAgentFetch(context, `/filas/${data.name}/ativo`, {
+    return await authenticatedAgentFetch<{ ok: true; applicationPending?: boolean }>(context, `/filas/${data.name}/ativo`, {
       method: "PUT",
       tenantId,
       body: { ativo: data.ativo },
     });
-    return { ok: true };
   });
 
 export const getFilaAgentes = createServerFn({ method: "GET" })

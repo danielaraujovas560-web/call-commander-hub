@@ -105,7 +105,7 @@ export const deleteCliente = createServerFn({ method: "POST" })
   .validator((d: unknown) => z.object({ id: z.string().uuid() }).parse(d))
   .handler(async ({ data, context }) => {
     const { agentFetch } = await import("./agent.server");
-    return await agentFetch<{ ok: true }>(`/clientes/${data.id}`, {
+    return await agentFetch<{ ok: true; cleanupPending?: boolean }>(`/clientes/${data.id}`, {
       method: "DELETE",
       bearerToken: context.token,
     });

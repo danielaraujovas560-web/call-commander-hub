@@ -1,3 +1,4 @@
+const { panelUser } = require("../services/audited-write");
 const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
@@ -34,7 +35,7 @@ router.get("/troncos", async (req, res) => {
   }
 });
 
-router.post("/troncos", async (req, res) => {
+router.post("/troncos", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
   const { nome, ip, porta, tipo, techprefix, registrar, login, senha, roteamento_simplificado } =
@@ -112,19 +113,19 @@ router.post("/troncos", async (req, res) => {
       ],
     );
 
-    await conn.commit();
+    const mutation = await prepareMutation(conn, req, "trunks.create", pjsipName, { operation: "create" });
+    await commitMutation(conn, req, res, mutation);
     amiPjsipReload();
-    res.locals.adminAudit={resourceId:String(pjsipName)};
     res.json({ ok: true, tronco_pjsip: pjsipName });
   } catch (e) {
     await conn.rollback();
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(500).json({ error: "Falha ao cadastrar tronco." });
   } finally {
     conn.release();
   }
 });
 
-router.put("/troncos/:pjsip", async (req, res) => {
+router.put("/troncos/:pjsip", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
   const pjsip = req.params.pjsip;
@@ -299,7 +300,7 @@ router.put("/troncos/:pjsip", async (req, res) => {
   }
 });
 
-router.delete("/troncos/:pjsip", async (req, res) => {
+router.delete("/troncos/:pjsip", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
   const pjsip = req.params.pjsip;

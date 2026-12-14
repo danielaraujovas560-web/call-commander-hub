@@ -4,6 +4,7 @@ const router = express.Router();
 const pool = require("../config/db");
 const { randomUUID } = require("crypto");
 const { requireAdmin } = require("../middleware/admin");
+const { queueRemove } = require("../ami");
 const { amiPjsipReload, amiQueueReloadParameters } = require("../utils/ami-commands");
 
 router.get("/clientes", async (req, res) => {
@@ -44,8 +45,8 @@ router.post("/clientes", requireAdmin, async (req, res) => {
        ON DUPLICATE KEY UPDATE nome = VALUES(nome)`,
       [Number(tenant_id), String(razao_social).slice(0, 50)],
     );
-    await conn.commit();
-    res.locals.adminAudit={resourceId:id,tenantId:Number(tenant_id)};
+    const mutation = await prepareMutation(conn, req, "clients.create", id, { operation: "create" });
+    await commitMutation(conn, req, res, mutation);
     res.json({
       ok: true,
       cliente: { id, tenant_id: Number(tenant_id), cnpj, razao_social, email, quantidade_ramais },
@@ -141,13 +142,9 @@ router.delete("/clientes/:id", requireAdmin, async (req, res) => {
   const clienteId = req.params.id;
   const conn = await pool.getConnection();
   try {
-    const [[cliente]] = await conn.query("SELECT tenant_id FROM clientes WHERE id = ? LIMIT 1", [
-      clienteId,
-    ]);
-    if (!cliente) return res.status(404).json({ error: "Cliente não encontrado" });
-    const tenant = cliente.tenant_id;
-
     await conn.beginTransaction();
+    const mutation = await prepareMutation(conn, req, "clients.delete", clienteId, { operation: "delete" });
+    const tenant = mutation.before.tenant_id;
 
     // --- Fase 1: coletar tudo que precisa de limpeza no Asterisk ANTES de apagar ---
     const [ramaisRows] = await conn.query("SELECT endpoint_id FROM ramais WHERE tenant_id = ?", [
@@ -157,10 +154,10 @@ router.delete("/clientes/:id", requireAdmin, async (req, res) => {
       "SELECT tronco_pjsip, registrar FROM troncos WHERE tenant_id = ?",
       [tenant],
     );
-    const [filasRows] = await conn.query("SELECT name FROM filas WHERE tenant_id = ?", [tenant]);
+    const [filasRows] = await conn.query("SELECT name FROM filas WHERE tenant_id = ?", [String(tenant)]);
     const [agentesRows] = await conn.query(
       "SELECT queue, interface FROM filas_agentes WHERE tenant_id = ?",
-      [tenant],
+      [String(tenant)],
     );
 
     // --- Fase 2: apagar do banco (ordem respeita dependências) ---
@@ -170,10 +167,9 @@ router.delete("/clientes/:id", requireAdmin, async (req, res) => {
     );
     await conn.query("DELETE FROM uras WHERE tenant_id = ?", [tenant]);
 
-    await conn.query("DELETE FROM filas_agentes WHERE tenant_id = ?", [tenant]);
-    await conn.query("DELETE FROM filas_agentes WHERE tenant_id = ?", [tenant]);
-    await conn.query("DELETE FROM queues WHERE tenant_id = ?", [tenant]);
-    await conn.query("DELETE FROM filas WHERE tenant_id = ?", [tenant]);
+    await conn.query("DELETE FROM filas_agentes WHERE tenant_id = ?", [String(tenant)]);
+    await conn.query("DELETE FROM queues WHERE tenant_id = ?", [String(tenant)]);
+    await conn.query("DELETE FROM filas WHERE tenant_id = ?", [String(tenant)]);
 
     await conn.query("DELETE FROM ramais_grupo_horario WHERE tenant_id = ?", [tenant]);
     await conn.query("DELETE FROM regra_horario_ramais WHERE tenant_id = ?", [tenant]);
@@ -205,6 +201,10 @@ router.delete("/clientes/:id", requireAdmin, async (req, res) => {
       "DELETE FROM cdr_pesquisa WHERE pesquisa_id IN (SELECT id FROM pesquisa_satisfacao WHERE tenant_id = ?)",
       [tenant],
     );
+    await conn.query(
+      "DELETE FROM pesquisa_perguntas WHERE id_pesquisa IN (SELECT id FROM pesquisa_satisfacao WHERE tenant_id=?)",
+      [tenant],
+    );
     await conn.query("DELETE FROM pesquisa_satisfacao WHERE tenant_id = ?", [tenant]);
     await conn.query("DELETE FROM cdr_geral WHERE tenant_id = ?", [tenant]);
     await conn.query("DELETE FROM cdr_fila WHERE tenant_id = ?", [tenant]);
@@ -218,13 +218,15 @@ router.delete("/clientes/:id", requireAdmin, async (req, res) => {
 
     await conn.query("DELETE FROM clientes WHERE id = ?", [clienteId]);
 
-    await conn.commit();
+    await commitMutation(conn, req, res, mutation);
 
     // --- Fase 3: limpeza no Asterisk via AMI (best-effort, já com o banco consistente) ---
+    let cleanupPending = false;
     for (const a of agentesRows) {
       try {
         await queueRemove({ queue: a.queue, interface: a.interface });
       } catch (e) {
+        cleanupPending = true;
         console.error(
           `[ami] remover agente ${a.interface} da fila ${a.queue} falhou:`,
           e.message || e,
@@ -236,10 +238,11 @@ router.delete("/clientes/:id", requireAdmin, async (req, res) => {
     }
     await amiPjsipReload();
 
-    res.json({ ok: true });
+    res.json({ ok: true, cleanupPending });
   } catch (e) {
+    if (res.locals.adminAudit?.auditCommitted) return res.json({ ok: true, cleanupPending: true });
     await conn.rollback();
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(e.status || 500).json({ error: e.status ? e.message : "Falha ao excluir cliente." });
   } finally {
     conn.release();
   }

@@ -97,8 +97,9 @@ function FilasPage() {
   const delFn = useServerFn(deleteFila);
   const delMut = useMutation({
     mutationFn: (name: string) => delFn({ data: { name, tenant_id: tenantId } }),
-    onSuccess: () => {
-      toast.success("Fila removida");
+    onSuccess: (result) => {
+      if (result.applicationPending) toast.warning("Fila removida no banco. Confira a aplicação no servidor.");
+      else toast.success("Fila removida");
       qc.invalidateQueries({ queryKey: ["filas", tenantId] });
     },
     onError: (e: Error) => toast.error(e.message),
@@ -108,8 +109,9 @@ function FilasPage() {
   const toggleAtivoMut = useMutation({
     mutationFn: ({ name, ativo }: { name: string; ativo: boolean }) =>
       toggleFilaAtivoFn({ data: { name, ativo, tenant_id: tenantId } }),
-    onSuccess: () => {
-      toast.success("Fila atualizada");
+    onSuccess: (result) => {
+      if (result.applicationPending) toast.warning("Fila atualizada no banco. Confira a aplicação no servidor.");
+      else toast.success("Fila atualizada");
       qc.invalidateQueries({
         queryKey: ["filas", tenantId],
       });
