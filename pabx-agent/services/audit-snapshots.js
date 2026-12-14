@@ -22,8 +22,8 @@ const specs={
 };
 const words=s=>s?s.split(" "):[];
 const configFields=["monitorEnabled","notificationsEnabled","minSeverity","events.opened","events.severity","events.resolved","webhook.enabled","webhook.url","webhook.method","webhook.headers","webhook.template","telegram.enabled","telegram.token","telegram.chats","baileys.enabled","baileys.phones"];
-const allowed=new Set(["membros","quantidade_membros",...configFields,...Object.values(specs).flatMap(s=>[...words(s.fields),...words(s.secret),...(s.role?["role"]:[]),...(s.extra||[]).flatMap(e=>words(e.fields))])]);
-const protectedFields=new Set(["membros",...Object.values(specs).flatMap(s=>words(s.secret)),"webhook.url","webhook.headers","webhook.template","telegram.token","telegram.chats","baileys.phones"]);
+const allowed=new Set(["configuracao_provedor","membros","quantidade_membros",...configFields,...Object.values(specs).flatMap(s=>[...words(s.fields),...words(s.secret),...(s.role?["role"]:[]),...(s.extra||[]).flatMap(e=>words(e.fields))])]);
+const protectedFields=new Set(["configuracao_provedor","membros",...Object.values(specs).flatMap(s=>words(s.secret)),"webhook.url","webhook.headers","webhook.template","telegram.token","telegram.chats","baileys.phones"]);
 const idOK=v=>typeof v==="string"&&/^[A-Za-z0-9_.:+-]{1,128}$/.test(v);
 const quote=k=>"\x60"+k+"\x60";
 function specFor(action){const [g,op]=action.split(".");return ["create","update","delete","role","limits"].includes(op)?specs[g]||null:null;}
@@ -61,6 +61,23 @@ async function readRow(pool,s,id,tenant,context={}){
  const [rows]=await pool.query({sql:"SELECT "+projection(s)+" FROM "+quote(s.table)+" t"+(s.join||"")+" WHERE "+where.join(" AND ")+" LIMIT 2"+(context.lock?" FOR UPDATE":""),timeout:1500},params);
  if(rows.length>1)return undefined;if(!rows.length)return null;
  const result={...rows[0]};
+ if (s === specs.integrations && context.lock) {
+   // Never select raw templates, URLs, headers or credentials into an audit snapshot.
+   const provider = {
+     meta: ["integracao_whatsapp_oficial", "provider_oficial,remetente,credenciais_enc,waba_id,template_nome,template_idioma,nome_empresa"],
+     twilio: ["integracao_whatsapp_oficial", "provider_oficial,remetente,credenciais_enc,waba_id,template_nome,template_idioma,nome_empresa"],
+     baileys: ["integracao_whatsapp_baileys", "mensagem_template"],
+     webhook: ["integracao_webhook", "url,metodo,headers_enc,body_template,timeout_ms"],
+   }[result.provedor];
+   if (!provider) throw Error("Provedor desconhecido");
+   const [table, columns] = provider;
+   const [details] = await pool.query({
+     sql: `SELECT SHA2(JSON_ARRAY(${columns}),256) AS digest FROM ${table} WHERE integracao_id=? FOR UPDATE`,
+     timeout: 1500,
+   }, [result.id]);
+   if (details.length !== 1 || !details[0].digest) throw Error("Projeção de integração incompleta");
+   result.configuracao_provedor = details[0].digest;
+ }
  if (s === specs.extension_schedule && context.lock) {
    const [members] = await pool.query({
      sql: "SELECT ramal FROM ramais_grupo_horario WHERE tenant_id=? AND regra=? FOR UPDATE",

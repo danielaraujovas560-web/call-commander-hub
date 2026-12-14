@@ -63,9 +63,9 @@ Base de revisão `684747e`. O inventário cobre 101 declarações explícitas de
 | `POST /ia-voices` | ia.js | Transacional | MariaDB |
 | `PUT /ia-voices/:id` | ia.js | Transacional | MariaDB |
 | `DELETE /ia-voices/:id` | ia.js | Transacional | MariaDB |
-| `POST /integracoes` | integracoes.js | Revisar | MariaDB |
-| `PUT /integracoes/:id` | integracoes.js | Revisar | MariaDB e possível encerramento Baileys |
-| `DELETE /integracoes/:id` | integracoes.js | Revisar | MariaDB e possível encerramento Baileys |
+| `POST /integracoes` | integracoes.js | Transacional | MariaDB |
+| `PUT /integracoes/:id` | integracoes.js | Transacional | MariaDB e possível encerramento Baileys |
+| `DELETE /integracoes/:id` | integracoes.js | Transacional | MariaDB e possível encerramento Baileys |
 | `POST /integracoes/:id/baileys/conectar` | integracoes.js | Revisar | Sessão ou envio externo |
 | `POST /integracoes/:id/baileys/desconectar` | integracoes.js | Revisar | Sessão ou envio externo |
 | `POST /integracoes/:id/baileys/testar` | integracoes.js | Revisar | Sessão ou envio externo |
@@ -112,5 +112,5 @@ Base de revisão `684747e`. O inventário cobre 101 declarações explícitas de
 
 - Horários de ramais usam uma transação por envio do formulário. Omitir a coleção na edição preserva vínculos. Enviar uma lista vazia os remove. Testar renomeação, substituição sem mudar a quantidade e remoção no tenant de teste. Validar rollback e concorrência em MariaDB isolado. Verificar também vínculos órfãos na exclusão individual e em lote de ramais.
 - Agentes de fila têm chave única por cliente, fila e interface. A inclusão, a remoção e a prioridade geram um evento transacional referente ao MariaDB. Após o commit, uma consulta QueueStatus com ActionID próprio verifica presença e prioridade ou ausência. Um segundo evento `queue_members.verify` registra a confirmação ou o resultado não verificado em regime de melhor esforço. Se a consulta completa divergir, há uma tentativa de correção condicionada à releitura do banco. Timeout não confirma remoção. A serialização é local ao processo e não há fila durável de novas tentativas. Homologar com fila isolada, incluindo reconexão, prioridade zero e falha parcial.
-- Integrações exigem comparar também os dados específicos do provedor com proteção dos valores. Revisar a ordem entre commit e encerramento de sessão Baileys. Não enviar mensagens durante testes sem destinatário autorizado.
+- O CRUD de integrações compara a configuração do provedor sem gravar os valores ou o resumo criptográfico na auditoria. O encerramento local do Baileys ocorre após o commit e pode falhar separadamente. Validar preservação de credenciais e vínculos de DIDs em ambiente isolado. Não enviar mensagens durante testes sem destinatário autorizado.
 - As operações com AMI, arquivos, firewall e canais externos precisam de tratamento próprio para falhas depois do commit. Uma confirmação da transação cobre apenas o banco.

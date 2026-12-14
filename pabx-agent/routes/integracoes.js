@@ -1,3 +1,4 @@
+const { prepareMutation, commitMutation } = require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -19,6 +20,7 @@ function httpError(status, message) {
 }
 
 function requestTenant(req) {
+  if (req.authType !== "user" || !req.userId) throw httpError(403, "Acesso negado.");
   const tenantId = integerId(req.tenantId);
   if (!tenantId) throw httpError(401, "Tenant não identificado");
   return tenantId;
@@ -31,7 +33,7 @@ function fail(res, error) {
       : 500;
 
   if (status === 500) {
-    console.error("[INTEGRACOES]", error);
+    console.error("[INTEGRACOES] Falha interna", error.code || "UNKNOWN");
   }
 
   return res.status(status).json({
@@ -88,15 +90,17 @@ function normalize(body, create) {
     if (!/^\d{5,32}$/.test(waba_id)) {
       throw httpError(400, "WABA ID inválido");
     }
-    if (!/^[a-zA-Z0-9_]{1,255}$/.test(template_nome)) {
+    if (!/^[a-zA-Z0-9_]{1,100}$/.test(template_nome)) {
       throw httpError(400, "Template inválido");
     }
     if (!/^[a-z]{2}_[A-Z]{2}$/.test(template_idioma)) {
       throw httpError(400, "Idioma inválido; exemplo: pt_BR");
     }
-    if (!nome_empresa || nome_empresa.length > 150) {
+    if (!nome_empresa || nome_empresa.length > 120) {
       throw httpError(400, "Nome da empresa inválido");
     }
+    if ((nomeBase || `Meta Oficial - ${nome_empresa}`).length > 100)
+      throw httpError(400, "Nome da integração muito longo");
     if (create && !token) {
       throw httpError(400, "Token da Meta obrigatório para cadastrar");
     }
@@ -159,6 +163,8 @@ function normalize(body, create) {
     throw httpError(400, "Método HTTP inválido (use POST, PUT ou PATCH)");
   }
 
+  if (nome.length > 100 || url.length > 500 || body_template.length > 8192)
+    throw httpError(400, "Confira o tamanho do nome, URL e corpo do webhook.");
   const headers = normalizeHeaders(body.headers);
 
   return {
@@ -434,6 +440,22 @@ router.get("/integracoes/:id/template", async (req, res) => {
   }
 });
 
+async function closeAfterCommit(id) {
+  let timer;
+  try {
+    await Promise.race([
+      baileys.stopSession(id),
+      new Promise((_, reject) => { timer = setTimeout(() => reject(Error("timeout")), 5000); }),
+    ]);
+    return {};
+  } catch {
+    console.warn("[INTEGRACOES] Encerramento local do Baileys não confirmado.");
+    return { cleanupPending: true };
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 router.post("/integracoes", async (req, res) => {
   let conn;
   try {
@@ -450,6 +472,7 @@ router.post("/integracoes", async (req, res) => {
     );
 
     const integracaoId = result.insertId;
+    const mutation = await prepareMutation(conn, req, "integrations.create", integracaoId, { operation: "create" });
 
     if (v.provedor === "meta") {
       const credenciaisEnc = criptografarCredenciais({ accessToken: v.meta.token });
@@ -485,10 +508,9 @@ router.post("/integracoes", async (req, res) => {
       );
     }
 
-    await conn.commit();
-
-    const integracao = await fetchIntegracaoById(pool, tenantId, integracaoId);
-    res.locals.adminAudit={resourceId:String(integracaoId)};
+    const integracao = await fetchIntegracaoById(conn, tenantId, integracaoId);
+    if (!integracao) throw httpError(409, "Cadastro não confirmado.");
+    await commitMutation(conn, req, res, mutation, { status: 201 });
     return res.status(201).json({ integracao });
   } catch (error) {
     if (conn) await conn.rollback().catch(() => {});
@@ -510,23 +532,15 @@ router.put("/integracoes/:id", async (req, res) => {
     conn = await pool.getConnection();
     await conn.beginTransaction();
 
-    const [existingRows] = await conn.query(
-      `SELECT id, provedor FROM integracoes WHERE id = ? AND tenant_id = ? FOR UPDATE`,
-      [id, tenantId],
-    );
-
-    if (!existingRows.length) {
-      throw httpError(404, "Integração não encontrada neste tenant");
-    }
-
-    const provedorAnterior = existingRows[0].provedor;
-
-    // Se o cliente mudou o tipo de provedor, limpa a sub-tabela antiga e encerra sessão Baileys se houver
+    const mutation = await prepareMutation(conn, req, "integrations.update", id);
+    const provedorAnterior = mutation.before.provedor;
+    const disconnect = provedorAnterior === "baileys" && v.provedor !== "baileys";
+    if (v.provedor === "meta" && !v.meta.token && provedorAnterior !== "meta")
+      throw httpError(400, "Informe o token ao mudar para Meta.");
     if (provedorAnterior !== v.provedor) {
       if (provedorAnterior === "baileys") {
-        await baileys.stopSession(id).catch(() => {});
         await conn.query(`DELETE FROM integracao_whatsapp_baileys WHERE integracao_id = ?`, [id]);
-      } else if (provedorAnterior === "meta") {
+      } else if (provedorAnterior === "meta" || provedorAnterior === "twilio") {
         await conn.query(`DELETE FROM integracao_whatsapp_oficial WHERE integracao_id = ?`, [id]);
       } else if (provedorAnterior === "webhook") {
         await conn.query(`DELETE FROM integracao_webhook WHERE integracao_id = ?`, [id]);
@@ -556,7 +570,7 @@ router.put("/integracoes/:id", async (req, res) => {
            template_nome = VALUES(template_nome),
            template_idioma = VALUES(template_idioma),
            nome_empresa = VALUES(nome_empresa),
-           credenciais_enc = COALESCE(VALUES(credenciais_enc), credenciais_enc)`,
+           credenciais_enc = COALESCE(NULLIF(VALUES(credenciais_enc), ''), credenciais_enc)`,
         [
           id,
           v.meta.remetente,
@@ -576,9 +590,20 @@ router.put("/integracoes/:id", async (req, res) => {
         [id, v.baileys.mensagem_template],
       );
     } else if (v.provedor === "webhook") {
-      const headersEnc = v.webhook.headers.length
-        ? criptografarCredenciais({ headers: v.webhook.headers })
-        : null;
+      // AES-GCM uses a fresh IV. Keep the ciphertext for unchanged headers.
+      let headersEnc = null;
+      if (provedorAnterior === "webhook") {
+        const [[previous]] = await conn.query(
+          "SELECT headers_enc FROM integracao_webhook WHERE integracao_id=? FOR UPDATE", [id],
+        );
+        if (!Object.hasOwn(req.body, "headers")) headersEnc = previous.headers_enc;
+        else if (previous.headers_enc && v.webhook.headers.length) {
+          const old = descriptografarCredenciais(previous.headers_enc);
+          if (JSON.stringify(old.headers) === JSON.stringify(v.webhook.headers)) headersEnc = previous.headers_enc;
+        }
+      }
+      if (!headersEnc && v.webhook.headers.length)
+        headersEnc = criptografarCredenciais({ headers: v.webhook.headers });
 
       await conn.query(
         `INSERT INTO integracao_webhook (integracao_id, url, metodo, headers_enc, body_template)
@@ -592,10 +617,14 @@ router.put("/integracoes/:id", async (req, res) => {
       );
     }
 
-    await conn.commit();
-
-    const integracao = await fetchIntegracaoById(pool, tenantId, id);
-    return res.json({ integracao });
+    const integracao = await fetchIntegracaoById(conn, tenantId, id);
+    if (!integracao) throw httpError(409, "Alteração não confirmada.");
+    if (v.provedor === "meta" && !integracao.credencial_configurada)
+      throw httpError(400, "Informe o token da Meta para recuperar a credencial ausente.");
+    await commitMutation(conn, req, res, mutation);
+    conn.release();
+    conn = null;
+    return res.json({ integracao, ...(disconnect ? await closeAfterCommit(id) : {}) });
   } catch (error) {
     if (conn) await conn.rollback().catch(() => {});
     return fail(res, error);
@@ -614,39 +643,22 @@ router.delete("/integracoes/:id", async (req, res) => {
     conn = await pool.getConnection();
     await conn.beginTransaction();
 
-    const [integracoes] = await conn.query(
-      `SELECT id, provedor
-       FROM integracoes
-       WHERE tenant_id = ? AND id = ?
-       FOR UPDATE`,
-      [tenantId, id],
-    );
-
-    if (!integracoes.length) {
-      throw httpError(404, "Integração não encontrada neste tenant");
-    }
-
+    const mutation = await prepareMutation(conn, req, "integrations.delete", id, { operation: "delete" });
+    // SET NULL would affect every referencing DID, even an inconsistent legacy link.
     const [vinculos] = await conn.query(
-      `SELECT numero
-       FROM roteamento
-       WHERE tenant_id = ? AND integracao_id = ?
-       LIMIT 1`,
-      [tenantId, id],
+      "SELECT 1 FROM roteamento WHERE integracao_id=? LIMIT 1 FOR UPDATE", [id],
     );
-
-    if (vinculos.length > 0) {
+    if (vinculos.length)
       throw httpError(409, "Integração vinculada a DIDs. Desvincule os números antes de excluir.");
-    }
-
-    if (integracoes[0].provedor === "baileys") {
-      await baileys.stopSession(id).catch(() => {});
-    }
 
     // ON DELETE CASCADE remove automaticamente da tabela especializada
     await conn.query(`DELETE FROM integracoes WHERE id = ? AND tenant_id = ?`, [id, tenantId]);
 
-    await conn.commit();
-    return res.json({ ok: true });
+    await commitMutation(conn, req, res, mutation);
+    conn.release();
+    conn = null;
+    const cleanup = mutation.before.provedor === "baileys" ? await closeAfterCommit(id) : {};
+    return res.json({ ok: true, ...cleanup });
   } catch (error) {
     if (conn) await conn.rollback().catch(() => {});
     return fail(res, error);

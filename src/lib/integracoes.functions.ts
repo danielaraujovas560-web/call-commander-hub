@@ -86,12 +86,12 @@ const metaBaseSchema = z.object({
   template_nome: z
     .string()
     .trim()
-    .regex(/^[a-zA-Z0-9_]{1,255}$/, "Template inválido"),
+    .regex(/^[a-zA-Z0-9_]{1,100}$/, "Template inválido"),
   template_idioma: z
     .string()
     .trim()
     .regex(/^[a-z]{2}_[A-Z]{2}$/, "Idioma inválido (ex: pt_BR)"),
-  nome_empresa: z.string().trim().min(1).max(150),
+  nome_empresa: z.string().trim().min(1).max(120),
   ativo: z.boolean(),
 });
 
@@ -128,7 +128,7 @@ const createPayloadSchema = z.discriminatedUnion("provider", [
 const updatePayloadSchema = z.discriminatedUnion("provider", [
   metaBaseSchema.extend({ access_token: z.string().trim().max(4096).optional() }),
   baileysBaseSchema,
-  webhookBaseSchema,
+  webhookBaseSchema.extend({ headers: webhookBaseSchema.shape.headers.optional() }),
 ]);
 
 const createSchema = tenantSchema.and(createPayloadSchema);
@@ -172,7 +172,7 @@ export const createIntegracao = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
     const { tenant_id: _ignored, ...body } = data;
-    return authenticatedAgentFetch<{ integracao: IntegracoesItem }>(context, "/integracoes", {
+    return authenticatedAgentFetch<{ integracao: IntegracoesItem; cleanupPending?: boolean }>(context, "/integracoes", {
       tenantId,
       method: "POST",
       body,
@@ -185,7 +185,7 @@ export const updateIntegracao = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
     const { id, tenant_id: _ignored, ...body } = data;
-    return authenticatedAgentFetch<{ integracao: IntegracoesItem }>(context, `/integracoes/${id}`, {
+    return authenticatedAgentFetch<{ integracao: IntegracoesItem; cleanupPending?: boolean }>(context, `/integracoes/${id}`, {
       tenantId,
       method: "PUT",
       body,
@@ -197,7 +197,7 @@ export const deleteIntegracao = createServerFn({ method: "POST" })
   .validator((d: unknown) => idSchema.parse(d))
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
-    return authenticatedAgentFetch<{ ok: boolean }>(context, `/integracoes/${data.id}`, {
+    return authenticatedAgentFetch<{ ok: boolean; cleanupPending?: boolean }>(context, `/integracoes/${data.id}`, {
       tenantId,
       method: "DELETE",
     });

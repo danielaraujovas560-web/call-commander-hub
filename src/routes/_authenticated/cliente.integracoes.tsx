@@ -382,6 +382,7 @@ function ItemDialog({
   const [form, setForm] = useState<FormState>(initialForm);
   const [activeItem, setActiveItem] = useState<IntegracoesItem | null>(item);
   const editing = activeItem !== null;
+  const keepToken = activeItem?.provider === "meta" && activeItem.credencial_configurada;
 
   useEffect(() => {
     if (open) {
@@ -438,7 +439,8 @@ function ItemDialog({
     },
     onSuccess: async (res) => {
       await qc.invalidateQueries({ queryKey: ["integracoes", tenantId] });
-      toast.success(editing ? "Integração atualizada" : "Integração criada");
+      if (res.cleanupPending) toast.warning("Integração salva. Encerramento do Baileys não confirmado.");
+      else toast.success(editing ? "Integração atualizada" : "Integração criada");
 
       // Se acabou de criar um Baileys, mantém o modal aberto e libera o QR Code imediatamente
       if (!editing && form.provider === "baileys" && res?.integracao) {
@@ -461,10 +463,10 @@ function ItemDialog({
       ? /^\d{5,30}$/.test(form.remetente) &&
         /^\d{5,32}$/.test(form.waba_id) &&
         form.nome_empresa.trim().length > 0 &&
-        form.nome_empresa.trim().length <= 150 &&
-        /^[a-zA-Z0-9_]{1,255}$/.test(form.template_nome) &&
+        form.nome_empresa.trim().length <= 120 &&
+        /^[a-zA-Z0-9_]{1,100}$/.test(form.template_nome) &&
         /^[a-z]{2}_[A-Z]{2}$/.test(form.template_idioma) &&
-        (editing || form.access_token.trim().length > 0)
+        (keepToken || form.access_token.trim().length > 0)
       : form.provider === "baileys"
         ? form.nome.trim().length > 0 && form.mensagem_template.trim().length > 0
         : form.nome.trim().length > 0 &&
@@ -575,7 +577,7 @@ function ItemDialog({
                   id="integracao-empresa"
                   value={form.nome_empresa}
                   onChange={(event) => update("nome_empresa", event.target.value)}
-                  maxLength={150}
+                  maxLength={120}
                   required
                 />
               </div>
@@ -635,11 +637,11 @@ function ItemDialog({
               <div className="space-y-1.5">
                 <div className="flex items-center gap-1.5">
                   <Label htmlFor="integracao-token">
-                    Access Token {editing ? "(opcional na edição)" : "*"}
+                    Access Token {keepToken ? "(opcional na edição)" : "*"}
                   </Label>
                   <FieldHelp
                     text={
-                      editing
+                      keepToken
                         ? "Deixe vazio para manter o token criptografado atual."
                         : "Token de acesso da Meta. Será criptografado no servidor."
                     }
@@ -651,8 +653,8 @@ function ItemDialog({
                   autoComplete="new-password"
                   value={form.access_token}
                   onChange={(event) => update("access_token", event.target.value)}
-                  placeholder={editing ? "Vazio = manter token atual" : "Cole o token da Meta"}
-                  required={!editing}
+                  placeholder={keepToken ? "Vazio = manter token atual" : "Cole o token da Meta"}
+                  required={!keepToken}
                 />
               </div>
             </>
@@ -942,9 +944,10 @@ function ClienteIntegracoes() {
 
   const deleteMutation = useMutation({
     mutationFn: (id: number) => deleteFn({ data: { id, tenant_id: tenantId } }),
-    onSuccess: async () => {
+    onSuccess: async (res) => {
       await qc.invalidateQueries({ queryKey: ["integracoes", tenantId] });
-      toast.success("Integração excluída");
+      if (res.cleanupPending) toast.warning("Integração excluída. Encerramento do Baileys não confirmado.");
+      else toast.success("Integração excluída");
       setDeleting(null);
     },
     onError: (e: Error) => toast.error(e.message),
