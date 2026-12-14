@@ -1,3 +1,4 @@
+const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -216,6 +217,7 @@ router.put("/filas/:name", async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"queues.update",name,{operation:"update"});
     const [rows] = await conn.query(`SELECT * FROM filas WHERE name = ? AND tenant_id = ?`, [
       name,
       String(tenant),
@@ -327,7 +329,7 @@ router.put("/filas/:name", async (req, res) => {
       ]);
     }
 
-    await conn.commit();
+    await commitMutation(conn,req,res,mutation,{newId:newName});
 
     if (nameChanged) {
       await amiQueueReloadParameters(oldName);
@@ -336,11 +338,11 @@ router.put("/filas/:name", async (req, res) => {
       await amiQueueReloadParameters(newName);
     }
 
-    res.locals.adminAudit={newResourceId:newName};
+    
     res.json({ ok: true, name: newName });
   } catch (e) {
     await conn.rollback();
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(e.status||500).json({ error: String(e.message || e) });
   } finally {
     conn.release();
   }
@@ -353,6 +355,7 @@ router.delete("/filas/:name", async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"queues.delete",name,{operation:"delete"});
     const [rows] = await conn.query(`SELECT * FROM filas WHERE name = ? AND tenant_id = ?`, [
       name,
       String(tenant),
@@ -404,12 +407,12 @@ router.delete("/filas/:name", async (req, res) => {
 
     await conn.query(`DELETE FROM filas WHERE name = ? AND tenant_id = ?`, [name, String(tenant)]);
 
-    await conn.commit();
+    await commitMutation(conn,req,res,mutation,{newId:name});
     await amiQueueReloadParameters(name);
     res.json({ ok: true });
   } catch (e) {
     await conn.rollback();
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(e.status||500).json({ error: String(e.message || e) });
   } finally {
     conn.release();
   }

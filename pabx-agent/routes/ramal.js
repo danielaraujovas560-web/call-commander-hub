@@ -1,3 +1,4 @@
+const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -603,6 +604,7 @@ router.put("/ramais/:endpoint_id", async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"extensions.update",endpointId,{operation:"update"});
     const authId = `auth-${endpointId}`;
 
     const sets = [];
@@ -685,11 +687,11 @@ router.put("/ramais/:endpoint_id", async (req, res) => {
         `auth-${endpointId}-mobile`,
       ]);
     }
-    await conn.commit();
+    await commitMutation(conn,req,res,mutation,{newId:endpointId});
     res.json({ ok: true });
   } catch (e) {
     await conn.rollback();
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(e.status||500).json({ error: String(e.message || e) });
   } finally {
     conn.release();
   }
@@ -719,7 +721,8 @@ router.delete("/ramais/lote", async (req, res) => {
     });
   }
 
-  const endpoints = endpoint_ids.map((id) => String(id).trim()).filter(Boolean);
+  const endpoints = [...new Set(endpoint_ids.map((id) => String(id).trim()).filter(Boolean))];
+  if(!endpoints.length)return res.status(400).json({error:"Informe ao menos um endpoint válido"});
 
   console.log("Antes do conn");
 
@@ -751,9 +754,8 @@ router.delete("/ramais/lote", async (req, res) => {
 
       console.log(`Ramal ${endpointId}: ${resultRamal.affectedRows} registro(s) apagado(s)`);
 
-      if (resultRamal.affectedRows > 0) {
-        quantidade += resultRamal.affectedRows;
-      }
+      if (!resultRamal.affectedRows) { await conn.rollback(); return res.status(404).json({error:"Um ou mais ramais não pertencem ao cliente ou não existem."}); }
+      quantidade += resultRamal.affectedRows;
 
       // PJSIP principal
       await conn.query(`DELETE FROM ps_endpoints WHERE id = ?`, [endpointId]);
@@ -818,6 +820,7 @@ router.delete("/ramais/:endpoint_id", async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"extensions.delete",endpointId,{operation:"delete"});
     const authId = `auth-${endpointId}`;
     await conn.query(`DELETE FROM ps_endpoints WHERE id = ?`, [endpointId]);
     await conn.query(`DELETE FROM ps_auths     WHERE id = ?`, [authId]);
@@ -832,12 +835,12 @@ router.delete("/ramais/:endpoint_id", async (req, res) => {
       endpointId,
       tenant,
     ]);
-    await conn.commit();
+    await commitMutation(conn,req,res,mutation,{newId:endpointId});
     amiPjsipReload();
     res.json({ ok: true });
   } catch (e) {
     await conn.rollback();
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(e.status||500).json({ error: String(e.message || e) });
   } finally {
     conn.release();
   }
@@ -863,6 +866,7 @@ router.post("/ramais/generate-password", async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"extensions.password",endpointId,{operation:"update",specAction:"extensions.update"});
     const webEndpointId = `${endpointId}-web`;
     await conn.query(`UPDATE ramais SET senha = ? WHERE tenant_id = ? AND endpoint_id = ?`, [
       senha,
@@ -879,13 +883,13 @@ router.post("/ramais/generate-password", async (req, res) => {
       webEndpointId,
       `auth-${webEndpointId}`,
     ]);
-    await conn.commit();
+    await commitMutation(conn,req,res,mutation,{newId:endpointId});
 
     return res.json({ ok: true });
   } catch (e) {
     await conn.rollback();
     console.error(e);
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(e.status||500).json({ error: String(e.message || e) });
   } finally {
     conn.release();
   }

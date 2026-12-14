@@ -1,3 +1,4 @@
+const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -102,6 +103,7 @@ router.put("/horario-ramais/:regra", async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"extension_schedule.update",regra,{operation:"update"});
     await conn.query(
       `UPDATE regra_horario_ramais
          SET regra=?, nome=?, dias=?, hora_inicial=?, hora_final=?
@@ -120,12 +122,12 @@ router.put("/horario-ramais/:regra", async (req, res) => {
       `UPDATE ramais_grupo_horario SET regra = ? WHERE tenant_id = ? AND regra = ?`,
       [regraHoraRamalName, tenant, regra],
     );
-    await conn.commit();
-    res.locals.adminAudit={newResourceId:regraHoraRamalName};
+    await commitMutation(conn,req,res,mutation,{newId:regraHoraRamalName});
+    
     res.json({ ok: true });
   } catch (e) {
     await conn.rollback();
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(e.status||500).json({ error: String(e.message || e) });
   } finally {
     conn.release();
   }

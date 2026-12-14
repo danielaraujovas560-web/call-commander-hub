@@ -1,3 +1,4 @@
+const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const { randomUUID } = require("crypto");
@@ -106,17 +107,18 @@ router.post("/admin/users/:id/role", requireAdmin, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"users.role",userId,{operation:"update"});
     await conn.query("DELETE FROM user_roles WHERE user_id = ?", [userId]);
     await conn.query("INSERT INTO user_roles (id, user_id, role) VALUES (?, ?, ?)", [
       crypto.randomUUID(),
       userId,
       role,
     ]);
-    await conn.commit();
+    await commitMutation(conn,req,res,mutation,{newId:userId});
     res.json({ ok: true });
   } catch (e) {
     await conn.rollback();
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(e.status||500).json({ error: String(e.message || e) });
   } finally {
     conn.release();
   }
@@ -128,6 +130,7 @@ router.put("/admin/users/:id", requireAdmin, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"users.update",userId,{operation:"update"});
     const sets = [];
     const vals = [];
     if (email !== undefined) {
@@ -155,11 +158,11 @@ router.put("/admin/users/:id", requireAdmin, async (req, res) => {
         role,
       ]);
     }
-    await conn.commit();
+    await commitMutation(conn,req,res,mutation,{newId:userId});
     res.json({ ok: true });
   } catch (e) {
     await conn.rollback();
-    res.status(400).json({ error: String(e.message || e) });
+    res.status(e.status||400).json({ error: String(e.message || e) });
   } finally {
     conn.release();
   }
