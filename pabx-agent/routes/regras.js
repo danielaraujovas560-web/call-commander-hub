@@ -1,4 +1,4 @@
-const {prepareMutation,commitMutation}=require("../services/audit-transaction");
+const {prepareMutation,commitMutation,stageMutation,finishMutations}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -203,7 +203,8 @@ router.delete("/regras/lote", async (req, res) => {
   if (!Array.isArray(regras_ids) || regras_ids.length === 0)
     return res.status(400).json({ error: "Informe ao menos uma regra" });
 
-  const regras = regras_ids.map((id) => String(id).trim()).filter(Boolean);
+  const regras = [...new Set(regras_ids.map((id) => String(id).trim()).filter(Boolean))];
+  if(!regras.length||regras.length>1000)return res.status(400).json({error:"Informe de 1 a 1000 regras."});
 
   const conn = await pool.getConnection();
 
@@ -213,15 +214,18 @@ router.delete("/regras/lote", async (req, res) => {
     let quantidade = 0;
 
     for (const regrasId of regras) {
+      const mutation=await prepareMutation(conn,req,"rules.bulk_delete",regrasId,{operation:"delete",specAction:"rules.delete"});
       const [resultRegras] = await conn.query(
         `DELETE FROM regras_troncos WHERE id = ? AND tenant_id = ? AND tronco_identifier = ? AND tipo = ? `,
         [regrasId, tenant, tronco_identifier, tipo],
       );
 
-      if (resultRegras.affectedRows > 0) quantidade += resultRegras.affectedRows;
+      if(resultRegras.affectedRows!==1)throw Object.assign(Error("Regra não encontrada no tronco e tipo informados."),{status:404});
+      await stageMutation(conn,req,mutation);
+      quantidade++;
     }
 
-    await conn.commit();
+    await finishMutations(conn,req,res,quantidade);
 
     return res.json({
       ok: true,
@@ -234,7 +238,7 @@ router.delete("/regras/lote", async (req, res) => {
     console.log("Falhou o delete em lote");
     console.error("❌ Erro ao apagar regras em lote:", e);
 
-    return res.status(500).json({
+    return res.status(e.status||500).json({
       error: String(e.message || e),
     });
   } finally {

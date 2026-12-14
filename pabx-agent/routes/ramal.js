@@ -1,4 +1,4 @@
-const {prepareMutation,commitMutation}=require("../services/audit-transaction");
+const {prepareMutation,commitMutation,stageMutation,finishMutations}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -535,6 +535,8 @@ router.post("/ramais/lote", async (req, res) => {
         [mobileEndpointId, mobileEndpointId, mobileAuthId, String(tenant), String(tenant)],
       );
 
+      const mutation=await prepareMutation(conn,req,"extensions.bulk_create",endpointId,{operation:"create",specAction:"extensions.create"});
+      await stageMutation(conn,req,mutation);
       criados.push({
         ramal,
         nome,
@@ -556,7 +558,7 @@ router.post("/ramais/lote", async (req, res) => {
       });
     }
 
-    await conn.commit();
+    await finishMutations(conn,req,res,criados.length);
 
     amiPjsipReload();
 
@@ -735,6 +737,7 @@ router.delete("/ramais/lote", async (req, res) => {
     let quantidade = 0;
 
     for (const endpointId of endpoints) {
+      const mutation=await prepareMutation(conn,req,"extensions.bulk_delete",endpointId,{operation:"delete",specAction:"extensions.delete"});
       const webEndpointId = `${endpointId}-web`;
       const mobileEndpointId = `${endpointId}-mobile`;
 
@@ -776,9 +779,10 @@ router.delete("/ramais/lote", async (req, res) => {
       await conn.query(`DELETE FROM ps_auths WHERE id = ?`, [`auth-${mobileEndpointId}`]);
 
       await conn.query(`DELETE FROM ps_aors WHERE id = ?`, [mobileEndpointId]);
+      await stageMutation(conn,req,mutation);
     }
 
-    await conn.commit();
+    await finishMutations(conn,req,res,quantidade);
 
     amiPjsipReload();
 
@@ -799,7 +803,7 @@ router.delete("/ramais/lote", async (req, res) => {
     console.log("Falhou o delete em lote");
     console.error("❌ Erro ao apagar ramais em lote:", e);
 
-    return res.status(500).json({
+    return res.status(e.status||500).json({
       error: String(e.message || e),
     });
   } finally {

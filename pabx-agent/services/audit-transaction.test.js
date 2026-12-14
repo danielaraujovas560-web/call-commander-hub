@@ -15,3 +15,5 @@ test("unknown resource and audit failure cannot commit",async()=>{
  const m=await prepareMutation(conn,req,"extensions.update","12000");
  await assert.rejects(commitMutation(conn,req,res,m,{audit:{recordInTransaction:async()=>{throw Error("DB audit down");}}}),/DB audit down/);assert.equal(committed,false);
 });
+
+test("batch stages individual audit rows before a single commit",async()=>{const {stageMutation,finishMutations}=require("./audit-transaction");const events=[],conn={query:async(q,args)=>[[{endpoint_id:args[0],nome:"Ramal"}]],commit:async()=>events.push("commit")};const req={authType:"user",userId:"u",tenantId:1},res={locals:{}};const audit={recordInTransaction:async(c,e)=>events.push(e.resourceId),committed:()=>events.push("count")};for(const id of ["100","101"]){const m=await prepareMutation(conn,req,"extensions.bulk_create",id,{operation:"create",specAction:"extensions.create"});await stageMutation(conn,req,m,{audit});}assert.deepEqual(events,["100","101"]);await finishMutations(conn,req,res,2,{audit});assert.deepEqual(events,["100","101","commit","count","count"]);assert.equal(res.locals.adminAudit.auditCommitted,true);});
