@@ -1,3 +1,4 @@
+const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -44,23 +45,26 @@ router.post("/roteamento", async (req, res) => {
   if (!numero || !tipo_destino || !destino) {
     return res.status(400).json({ error: "numero, tipo_destino e destino obrigatórios" });
   }
+  const conn=await pool.getConnection();let committed=false;
   try {
+    await conn.beginTransaction();
     const tipo = String(tipo_destino).toUpperCase();
     const validIntegracaoId = await validarIntegracaoTenant(integracao_id, tenant);
 
-    await pool.query(
+    await conn.query(
       `INSERT INTO roteamento (numero, integracao_id, tenant_id, tipo_destino, destino, descricao)
        VALUES (?, ?, ?, ?, ?, ?)`,
       [numero, validIntegracaoId, tenant, tipo, destino, descricao ?? null],
     );
-    res.locals.adminAudit={resourceId:String(numero)};
+    const mutation=await prepareMutation(conn,req,"routing.create",numero,{operation:"create"});
+    await commitMutation(conn,req,res,mutation,{status:200});committed=true;
     res.json({ ok: true, numero });
   } catch (e) {
     if (e.code === "ER_DUP_ENTRY") {
       return res.status(409).json({ error: "Número já possui roteamento (edite)." });
     }
     res.status(e.status || 500).json({ error: String(e.message || e) });
-  }
+  } finally {if(!committed)await conn.rollback();conn.release();}
 });
 
 router.put("/roteamento/:numero", async (req, res) => {
@@ -72,9 +76,12 @@ router.put("/roteamento/:numero", async (req, res) => {
   const vals = [];
   const tipo = tipo_destino !== undefined ? String(tipo_destino).toUpperCase() : undefined;
 
+  const conn=await pool.getConnection();let committed=false;
   try {
+    await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"routing.update",numeroAtual,{operation:"update"});
     if (numero !== undefined && numero !== numeroAtual) {
-      const [dup] = await pool.query(
+      const [dup] = await conn.query(
         `SELECT numero FROM roteamento WHERE numero = ? AND tenant_id = ?`,
         [numero, tenant],
       );
@@ -106,9 +113,9 @@ router.put("/roteamento/:numero", async (req, res) => {
       vals.push(descricao);
     }
 
-    if (!sets.length) return res.json({ ok: true });
+    if (!sets.length){await commitMutation(conn,req,res,mutation,{newId:numero??numeroAtual});committed=true;return res.json({ok:true});}
 
-    const [result] = await pool.query(
+    const [result] = await conn.query(
       `UPDATE roteamento
        SET ${sets.join(", ")}
        WHERE numero = ? AND tenant_id = ?`,
@@ -121,7 +128,7 @@ router.put("/roteamento/:numero", async (req, res) => {
       });
     }
 
-    res.locals.adminAudit={newResourceId:String(numero??numeroAtual)};
+    await commitMutation(conn,req,res,mutation,{newId:numero??numeroAtual});committed=true;
     return res.json({
       ok: true,
       affectedRows: result.affectedRows,
@@ -132,21 +139,25 @@ router.put("/roteamento/:numero", async (req, res) => {
     return res.status(e.status || 500).json({
       error: String(e.message || e),
     });
-  }
+  } finally {if(!committed)await conn.rollback();conn.release();}
 });
 
 router.delete("/roteamento/:numero", async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
+  const conn=await pool.getConnection();let committed=false;
   try {
-    await pool.query(`DELETE FROM roteamento WHERE numero = ? AND tenant_id = ?`, [
+    await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"routing.delete",req.params.numero,{operation:"delete"});
+    await conn.query(`DELETE FROM roteamento WHERE numero = ? AND tenant_id = ?`, [
       req.params.numero,
       tenant,
     ]);
+    await commitMutation(conn,req,res,mutation);committed=true;
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
-  }
+    res.status(e.status||500).json({ error: String(e.message || e) });
+  } finally {if(!committed)await conn.rollback();conn.release();}
 });
 
 module.exports = router;

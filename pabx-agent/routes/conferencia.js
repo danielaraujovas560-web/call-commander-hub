@@ -1,3 +1,4 @@
+const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -119,18 +120,22 @@ router.post("/conferencias", async (req, res) => {
   if (tenant === null) return;
   const d = validarConferencia(req.body);
   if (d.erro) return res.status(400).json({ error: d.erro });
+  const conn=await pool.getConnection();let committed=false;
   try {
-    const [result] = await pool.query(
+    await conn.beginTransaction();
+    const [result] = await conn.query(
       `INSERT INTO conferencias
        (tenant_id, nome, ramal, tipo, max_participantes, gravar, mixing_interval, permitir_video, ativo)
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [tenant, d.nome, d.ramal, TIPO_FIXO, d.max, d.gravar, d.mixing, d.permitir_video, d.ativo],
     );
-    res.locals.adminAudit={resourceId:String(result.insertId)};
+    const mutation=await prepareMutation(conn,req,"conferences.create",result.insertId,{operation:"create"});
+    await commitMutation(conn,req,res,mutation,{status:201});committed=true;
     return res.status(201).json({ ok: true, id: result.insertId });
   } catch (e) {
+    if(e.status)return res.status(e.status).json({error:e.message});
     return erroConferencia(res, e);
-  }
+  } finally {if(!committed)await conn.rollback();conn.release();}
 });
 
 router.put("/conferencias/:id", async (req, res) => {
@@ -140,8 +145,11 @@ router.put("/conferencias/:id", async (req, res) => {
   if (id === null) return;
   const d = validarConferencia(req.body);
   if (d.erro) return res.status(400).json({ error: d.erro });
+  const conn=await pool.getConnection();let committed=false;
   try {
-    const [result] = await pool.query(
+    await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"conferences.update",id,{operation:"update"});
+    const [result] = await conn.query(
       `UPDATE conferencias SET nome = ?, ramal = ?, max_participantes = ?,
        gravar = ?, mixing_interval = ?, permitir_video = ?, ativo = ?
        WHERE id = ? AND tenant_id = ? AND tipo = ?`,
@@ -160,10 +168,12 @@ router.put("/conferencias/:id", async (req, res) => {
     );
     if (!result.affectedRows)
       return res.status(404).json({ error: "Conferência fixa não encontrada" });
+    await commitMutation(conn,req,res,mutation);committed=true;
     return res.json({ ok: true });
   } catch (e) {
+    if(e.status)return res.status(e.status).json({error:e.message});
     return erroConferencia(res, e);
-  }
+  } finally {if(!committed)await conn.rollback();conn.release();}
 });
 
 router.delete("/conferencias/:id", async (req, res) => {
@@ -171,17 +181,22 @@ router.delete("/conferencias/:id", async (req, res) => {
   if (tenant === null) return;
   const id = idConferencia(req, res);
   if (id === null) return;
+  const conn=await pool.getConnection();let committed=false;
   try {
-    const [result] = await pool.query(
+    await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"conferences.delete",id,{operation:"delete"});
+    const [result] = await conn.query(
       "DELETE FROM conferencias WHERE id = ? AND tenant_id = ? AND tipo = ?",
       [id, tenant, TIPO_FIXO],
     );
     if (!result.affectedRows)
       return res.status(404).json({ error: "Conferência fixa não encontrada" });
+    await commitMutation(conn,req,res,mutation);committed=true;
     return res.json({ ok: true });
   } catch (e) {
+    if(e.status)return res.status(e.status).json({error:e.message});
     return erroConferencia(res, e);
-  }
+  } finally {if(!committed)await conn.rollback();conn.release();}
 });
 
 module.exports = router;

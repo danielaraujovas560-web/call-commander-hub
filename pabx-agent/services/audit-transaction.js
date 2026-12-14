@@ -10,7 +10,7 @@ async function prepareMutation(conn,req,action,id,{context={},operation="update"
  if(operation!=="create"&&!before)throw err(404,"Recurso não encontrado");
  return {spec,before,tenant,resourceId,action,operation,context};
 }
-async function commitMutation(conn,req,res,mutation,{newId=mutation.resourceId,context=mutation.context,status=200,audit=require("./admin-audit-instance")}={}){
+async function stageMutation(conn,req,mutation,{newId=mutation.resourceId,context=mutation.context,status=200,audit=require("./admin-audit-instance")}={}){
  const {spec,before,tenant,action,operation,resourceId}=mutation;
  const after=await readRow(conn,spec,String(newId),tenant,{...context,lock:true});
  if(operation==="delete"?after!==null:!after)throw err(409,"Não foi possível confirmar o resultado da operação");
@@ -18,8 +18,14 @@ async function commitMutation(conn,req,res,mutation,{newId=mutation.resourceId,c
  if(!changes)throw err(409,"Não foi possível confirmar os campos da operação");
  const user=req.authType==="user"&&req.userId;
  if(user)await audit.recordInTransaction(conn,{action,status,actorId:req.userId,actorRole:req.role,tenantId:spec.global?Number(before?.tenant_id??after?.tenant_id)||null:tenant,resourceId:operation==="create"?String(newId):resourceId,changes,confirmed:true});
- await conn.commit();
- if(user){audit.committed();res.locals.adminAudit={...res.locals.adminAudit,auditCommitted:true};}
  return changes;
 }
-module.exports={prepareMutation,commitMutation};
+async function finishMutations(conn,req,res,count,{audit=require("./admin-audit-instance")}={}){
+ await conn.commit();
+ if(req.authType==="user"&&req.userId){for(let i=0;i<count;i++)audit.committed();res.locals.adminAudit={...res.locals.adminAudit,auditCommitted:true};}
+}
+async function commitMutation(conn,req,res,mutation,options={}){
+ const changes=await stageMutation(conn,req,mutation,options);
+ await finishMutations(conn,req,res,1,options);return changes;
+}
+module.exports={prepareMutation,commitMutation,stageMutation,finishMutations};

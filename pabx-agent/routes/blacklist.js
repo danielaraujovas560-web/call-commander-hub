@@ -1,3 +1,4 @@
+const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -26,16 +27,20 @@ router.post("/blacklist", async (req, res) => {
       .status(400)
       .json({ error: "regra, tipo, destino e data_hora_desbloqueio obrigatórios" });
   }
+  const conn=await pool.getConnection();let committed=false;
   try {
-    const [r] = await pool.query(
+    await conn.beginTransaction();
+    const [r] = await conn.query(
       `INSERT INTO blacklist (tenant_id, regra, tipo, destino, ativo, motivo, data_hora_desbloqueio)
        VALUES (?, ?, ?, ?, 1, ?, ?)`,
       [tenant, regra, tipo, destino, motivo || null, data_hora_desbloqueio],
     );
-    res.json({ ok: true, destino: r.destino });
+    const mutation=await prepareMutation(conn,req,"tenant_blacklist.create",destino,{operation:"create",context:{regra:regra,tipo:tipo}});
+    await commitMutation(conn,req,res,mutation,{status:200});committed=true;
+    res.json({ ok: true, destino });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
-  }
+    res.status(e.status||500).json({ error: String(e.message || e) });
+  } finally {if(!committed)await conn.rollback();conn.release();}
 });
 
 router.put("/blacklist/:destino/:regra/:tipo", async (req, res) => {
@@ -47,8 +52,11 @@ router.put("/blacklist/:destino/:regra/:tipo", async (req, res) => {
   if (!destinoAtual || !regraAtual || !tipoAtual)
     return res.status(400).json({ error: "regra, tipo, destino obrigatórios" });
   const { regra, tipo, destino, motivo, data_hora_desbloqueio, ativo } = req.body || {};
+  const conn=await pool.getConnection();let committed=false;
   try {
-    const [b] = await pool.query(
+    await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"tenant_blacklist.update",destinoAtual,{operation:"update",context:{regra:regraAtual,tipo:tipoAtual}});
+    const [b] = await conn.query(
       `SELECT * FROM blacklist
        WHERE destino = ? AND tenant_id = ? AND regra = ? AND tipo = ?`,
       [destinoAtual, tenant, regraAtual, tipoAtual],
@@ -84,10 +92,11 @@ router.put("/blacklist/:destino/:regra/:tipo", async (req, res) => {
       vals.push(ativo);
     }
     if (!sets.length) {
+      await commitMutation(conn,req,res,mutation,{newId:destino??destinoAtual,context:{regra:regra??regraAtual,tipo:tipo??tipoAtual}});committed=true;
       return res.json({ ok: true });
     }
 
-    await pool.query(
+    await conn.query(
       `UPDATE blacklist
         SET ${sets.join(", ")}
       WHERE destino = ?
@@ -97,10 +106,11 @@ router.put("/blacklist/:destino/:regra/:tipo", async (req, res) => {
       [...vals, destinoAtual, tenant, regraAtual, tipoAtual],
     );
 
+    await commitMutation(conn,req,res,mutation,{newId:destino??destinoAtual,context:{regra:regra??regraAtual,tipo:tipo??tipoAtual}});committed=true;
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
-  }
+    res.status(e.status||500).json({ error: String(e.message || e) });
+  } finally {if(!committed)await conn.rollback();conn.release();}
 });
 
 router.delete("/blacklist/:destino/:regra/:tipo", async (req, res) => {
@@ -109,15 +119,19 @@ router.delete("/blacklist/:destino/:regra/:tipo", async (req, res) => {
   const destino = req.params.destino;
   const regra = req.params.regra;
   const tipo = req.params.tipo;
+  const conn=await pool.getConnection();let committed=false;
   try {
-    await pool.query(
+    await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"tenant_blacklist.delete",destino,{operation:"delete",context:{regra:regra,tipo:tipo}});
+    await conn.query(
       `DELETE FROM blacklist WHERE destino = ? AND tenant_id = ? AND regra = ? AND tipo = ?`,
       [destino, tenant, regra, tipo],
     );
+    await commitMutation(conn,req,res,mutation);committed=true;
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
-  }
+    res.status(e.status||500).json({ error: String(e.message || e) });
+  } finally {if(!committed)await conn.rollback();conn.release();}
 });
 
 module.exports = router;

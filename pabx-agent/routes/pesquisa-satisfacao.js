@@ -1,3 +1,4 @@
+const {prepareMutation,commitMutation}=require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -47,7 +48,7 @@ router.get("/pesquisa-satisfacao", async (req, res) => {
     }
     res.json({ pesquisas });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(e.status||500).json({ error: String(e.message || e) });
   }
 });
 
@@ -74,12 +75,12 @@ router.post("/pesquisa-satisfacao", async (req, res) => {
         [pesquisaId, Number(p.ordem), String(p.audio).trim(), Number(p.max_digit)],
       );
     }
-    await conn.commit();
-    res.locals.adminAudit={resourceId:String(pesquisaId)};
+    const mutation=await prepareMutation(conn,req,"surveys.create",pesquisaId,{operation:"create"});
+    await commitMutation(conn,req,res,mutation);
     res.json({ ok: true, id: pesquisaId });
   } catch (e) {
     await conn.rollback();
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(e.status||500).json({ error: String(e.message || e) });
   } finally {
     conn.release();
   }
@@ -96,6 +97,7 @@ router.put("/pesquisa-satisfacao/:id", async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"surveys.update",id);
     const [rows] = await conn.query(
       `SELECT id FROM pesquisa_satisfacao WHERE id = ? AND tenant_id = ?`,
       [id, tenant],
@@ -142,11 +144,11 @@ router.put("/pesquisa-satisfacao/:id", async (req, res) => {
       }
     }
 
-    await conn.commit();
+    await commitMutation(conn,req,res,mutation);
     res.json({ ok: true });
   } catch (e) {
     await conn.rollback();
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(e.status||500).json({ error: String(e.message || e) });
   } finally {
     conn.release();
   }
@@ -156,16 +158,20 @@ router.delete("/pesquisa-satisfacao/:id", async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
   const id = Number(req.params.id);
+  const conn=await pool.getConnection();let committed=false;
   try {
-    await pool.query(`DELETE FROM pesquisa_perguntas WHERE id_pesquisa = ?`, [id]);
-    await pool.query(`DELETE FROM pesquisa_satisfacao WHERE id = ? AND tenant_id = ?`, [
+    await conn.beginTransaction();
+    const mutation=await prepareMutation(conn,req,"surveys.delete",id,{operation:"delete"});
+    await conn.query(`DELETE FROM pesquisa_perguntas WHERE id_pesquisa = ?`, [id]);
+    await conn.query(`DELETE FROM pesquisa_satisfacao WHERE id = ? AND tenant_id = ?`, [
       id,
       tenant,
     ]);
+    await commitMutation(conn,req,res,mutation);committed=true;
     res.json({ ok: true });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
-  }
+    res.status(e.status||500).json({ error: String(e.message || e) });
+  } finally {if(!committed)await conn.rollback();conn.release();}
 });
 
 module.exports = router;
