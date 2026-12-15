@@ -14,6 +14,13 @@ export interface Configuracoes {
   descricao: string | null;
 }
 
+export const CDR_EXPORT_MODULE = "modulos.cdr_csv";
+
+export function cdrExportEnabled(configs: Configuracoes[] | undefined): boolean {
+  return configs?.length === 1 &&
+    configs[0].chave === CDR_EXPORT_MODULE && configs[0].valor === "true";
+}
+
 export const ConfiguracoesUpdate = z.object({
   id: z.number().int().positive().optional(),
   chave: z.string().min(1),

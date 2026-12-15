@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { readExportTicket } from "@/lib/cdr-export-ticket.server";
 import { resolveTenantId } from "@/lib/tenant.server";
-import { agentDownload } from "@/lib/agent.server";
+import { agentDownload, AgentDownloadError } from "@/lib/agent.server";
 
 export const Route = createFileRoute("/api/cdr-exportar")({
   server: {
@@ -51,6 +51,12 @@ export const Route = createFileRoute("/api/cdr-exportar")({
           headers.set("X-Content-Type-Options", "nosniff");
           return new Response(upstream.body, { status: upstream.status, headers });
         } catch (error) {
+          if (error instanceof AgentDownloadError && [403, 503].includes(error.status)) {
+            return Response.json(
+              { error: error.status === 403 ? "Exportação de CDR não autorizada." : "Exportação de CDR indisponível." },
+              { status: error.status },
+            );
+          }
           return Response.json(
             { error: error instanceof Error ? error.message : "Falha ao exportar" },
             { status: 400 },

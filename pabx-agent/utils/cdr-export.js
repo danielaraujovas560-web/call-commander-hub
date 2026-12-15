@@ -98,6 +98,18 @@ function cdrExportEndpoint(router, path, configs) {
     if (!formato) return res.status(400).json({ error: "Formato inválido" });
     // Both values are validated before they become audit metadata.
     res.locals.adminAudit = { ...res.locals.adminAudit, resourceId: `${tipo}.${formato}` };
+    // Revalidate at download time. Tickets issued before a module change also enter here.
+    let moduleRows;
+    try {
+      [moduleRows] = await pool.query("SELECT valor FROM config_geral WHERE chave=? LIMIT 2", [
+        "modulos.cdr_csv",
+      ]);
+    } catch {
+      return res.status(503).json({ error: "Não foi possível consultar o módulo de exportação." });
+    }
+    if (moduleRows.length !== 1 || moduleRows[0].valor !== "true") {
+      return res.status(403).json({ error: "O módulo de exportação de CDR está desativado." });
+    }
     if (
       !cfg.select ||
       !(cfg.from || cfg.table) ||

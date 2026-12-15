@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Download, FileSpreadsheet, FileText } from "lucide-react";
 import { toast } from "sonner";
@@ -12,6 +13,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { iniciarExportacaoCdr, progressoExportacaoCdr } from "@/lib/cdr-export.functions";
+import { CDR_EXPORT_MODULE, cdrExportEnabled, getConfiguracoes } from "@/lib/configuracoes.functions";
 import type { ReportFilterValues } from "@/components/report-filters";
 
 type Props = { tenantId?: number | null; filters: ReportFilterValues; tipo: string };
@@ -25,7 +27,19 @@ type SavePickerWindow = Window & {
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-export function CdrExportButton({ tenantId, filters, tipo }: Props) {
+export function CdrExportButton(props: Props) {
+  const getConfig = useServerFn(getConfiguracoes);
+  const module = useQuery({
+    queryKey: ["config-geral", CDR_EXPORT_MODULE],
+    queryFn: () => getConfig({ data: { chaves: [CDR_EXPORT_MODULE] } }),
+    enabled: !!props.tenantId,
+  });
+
+  if (!props.tenantId || !module.isSuccess || !cdrExportEnabled(module.data)) return null;
+  return <CdrExportControl {...props} />;
+}
+
+function CdrExportControl({ tenantId, filters, tipo }: Props) {
   const [open, setOpen] = useState(false);
   const [formato, setFormato] = useState<"csv" | "xlsx">("xlsx");
   const [busy, setBusy] = useState(false);

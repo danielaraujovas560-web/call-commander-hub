@@ -27,7 +27,10 @@ function response() {
 
 test("CDR CSV records the authorized tenant and report type on finish, excluding progress polling", async () => {
   let handler;
-  const pool = {query:async(sql) => sql.startsWith("SELECT COUNT")?[[{total:0}]]:[[]]};
+  const pool = {query:async(sql) => {
+    if(sql.includes("FROM config_geral"))return [[{valor:"true"}]];
+    return sql.startsWith("SELECT COUNT")?[[{total:0}]]:[[]];
+  }};
   const register = load("../utils/cdr-export", {
     exceljs:{}, "../config/db":pool, "./tenant":{getTenant:req=>req.tenantId}, "./cdr-query":{construirFiltros:()=>({where:"tenant_id=?",vals:[7]})},
   });
@@ -51,6 +54,35 @@ test("CDR CSV records the authorized tenant and report type on finish, excluding
   assert.equal(events[0].outcome,"success");
   assert.doesNotMatch(JSON.stringify(events),/private-fixture/);
   assert.equal(match("GET","/cdr/exportar/progresso/fixture"),null);
+});
+
+test("Disabled, absent or unreadable CDR module blocks both formats before reading reports", async () => {
+  let handler, config, queries;
+  const pool = {async query(sql, args) {
+    queries++;
+    assert.match(sql, /SELECT valor FROM config_geral/);
+    assert.deepEqual(args, ["modulos.cdr_csv"]);
+    if (config === null) throw Error("fixture database offline");
+    return [config];
+  }};
+  const register = load("../utils/cdr-export", {
+    exceljs:{}, "../config/db":pool, "./tenant":{getTenant:req=>req.tenantId},
+    "./cdr-query":{construirFiltros:()=>assert.fail("report access before permission check")},
+  });
+  const path = "/cdr/exportar/:tipo";
+  register({ get(route, callback) { if (route === path) handler = callback; } }, path, { geral:{} });
+  for (const formato of ["csv", "xlsx"]) {
+    for (const [rows, status] of [[[],403],[[{valor:"false"}],403],[[{valor:"true"},{valor:"false"}],403],[null,503]]) {
+      config=rows;
+      queries=0;
+      const res=response();
+      await handler({params:{tipo:"geral"},tenantId:7,
+        query:{from:"2026-12-15",to:"2026-12-15",formato}},res);
+      assert.equal(res.statusCode,status);
+      assert.equal(queries,1);
+      assert.equal(res.locals.adminAudit.resourceId,`geral.${formato}`);
+    }
+  }
 });
 
 test("Audit download waits for its event and skips duplicate recording on finish", async () => {

@@ -105,6 +105,12 @@ export async function authenticatedAgentFetch<T = unknown>(
   });
 }
 
+export class AgentDownloadError extends Error {
+  constructor(readonly status: number) {
+    super(`Agente PABX retornou ${status}`);
+  }
+}
+
 export async function agentDownload(
   path: string,
   options: {
@@ -146,7 +152,7 @@ export async function agentDownload(
     });
 
     if (!res.ok) {
-      throw new Error(`Agente PABX retornou ${res.status}`);
+      throw new AgentDownloadError(res.status);
     }
 
     return res;

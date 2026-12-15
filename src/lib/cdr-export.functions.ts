@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { requireAuth } from "@/lib/auth/require-auth";
 import { resolveTenantId } from "@/lib/tenant.server";
 import { authenticatedAgentFetch } from "@/lib/agent.server";
+import { CDR_EXPORT_MODULE, cdrExportEnabled, type Configuracoes } from "@/lib/configuracoes.functions";
 import { createExportTicket } from "@/lib/cdr-export-ticket.server";
 
 const filtersSchema = z.object({
@@ -46,6 +47,13 @@ export const iniciarExportacaoCdr = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     validatePeriod(data.filters.from, data.filters.to);
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
+    const configs = await authenticatedAgentFetch<Configuracoes[]>(
+      context,
+      `/config-geral?chaves=${encodeURIComponent(CDR_EXPORT_MODULE)}`,
+    );
+    if (!cdrExportEnabled(configs)) {
+      throw new Error("O módulo de exportação de CDR está desativado.");
+    }
     const jobId = randomUUID();
     const filters = Object.fromEntries(
       Object.entries(data.filters).filter(([, v]) => v != null && v !== ""),
