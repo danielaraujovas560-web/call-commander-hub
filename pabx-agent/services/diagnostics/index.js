@@ -102,5 +102,6 @@ async function getPage(query){
   return {...snapshot,alerts:alertMonitor.snapshot(),media:pageMedia(media,query)};
 }
 const notificationService=require("./notification-service").createService({onMonitorChange:enabled=>{if(enabled)alertMonitor.start();else alertMonitor.stop();}});
-const alertMonitor=require("./alerts").createMonitor(getSnapshot,{notifier:{publish:events=>notificationService.enqueue(events),snapshot:()=>notificationService.snapshot()},storeFactory:()=>{const {openStore,defaultPath}=require("./alert-store");return openStore(defaultPath());}});
-module.exports = { getSnapshot,getPage,alertMonitor,notificationService };
+const alertPolicy = require("./alert-policy").createPolicyRepository(pool);
+const alertMonitor=require("./alerts").createMonitor(getSnapshot,{loadPolicy:alertPolicy.load,notifier:{publish:events=>notificationService.enqueue(events),snapshot:()=>notificationService.snapshot()},storeFactory:()=>{const {openStore,defaultPath}=require("./alert-store");return openStore(defaultPath());}});
+module.exports = { getSnapshot,getPage,alertMonitor,notificationService,alertPolicy };

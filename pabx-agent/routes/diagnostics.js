@@ -35,6 +35,37 @@ router.get("/admin/diagnostics/alert-simulation",(req,res,next)=>{if(req.authTyp
 
 const admin=(req,res,next)=>{if(req.authType!=="user"||!req.userId)return res.status(403).json({error:"Acesso negado."});next();};
 const manager=()=>require("../services/diagnostics");
+const { metrics: alertMetrics, defaults: defaultAlertPolicy, auditProjection } = require("../services/diagnostics/alert-policy");
+router.get("/admin/diagnostics/alert-policy", admin, requireAdmin, async (_req, res) => {
+  res.set("Cache-Control", "no-store");
+  try {
+    res.json({ policy: await manager().alertPolicy.load(), metrics: alertMetrics, defaults: defaultAlertPolicy() });
+  } catch {
+    res.status(503).json({ error: "Limites de alertas indisponíveis." });
+  }
+});
+router.put("/admin/diagnostics/alert-policy", admin, requireAdmin, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const audit = require("../services/admin-audit-instance");
+  const { compare } = require("../services/audit-snapshots");
+  const { origin } = require("../services/audit-origin");
+  const repository = manager().alertPolicy;
+  try {
+    await audit.init();
+    const policy = await repository.save(req.body, (conn, before, after) =>
+      audit.recordInTransaction(conn, {
+        ...origin(req), action: "diagnostics.thresholds", actorId: req.userId, actorRole: req.role,
+        resourceId: repository.key, status: 200, confirmed: true,
+        changes: compare(auditProjection(before), auditProjection(after), { mode: "transactional" }),
+      }));
+    res.locals.adminAudit = { auditCommitted: true };
+    audit.committed();
+    res.json({ policy, metrics: alertMetrics, defaults: defaultAlertPolicy() });
+  } catch (error) {
+    if (error.status === 400) return res.status(400).json({ error: error.message });
+    res.status(503).json({ error: "Não foi possível salvar os limites de alertas." });
+  }
+});
 router.get("/admin/diagnostics/notification-settings",admin,requireAdmin,async(req,res)=>{res.set("Cache-Control","no-store");try{const svc=manager().notificationService;res.json({...await svc.refresh(),baileysStatus:svc.baileyState()});}catch{res.status(503).json({error:"Configurações indisponíveis."});}});
 router.put("/admin/diagnostics/notification-settings", admin, requireAdmin, async (req, res) => {
   res.set("Cache-Control", "no-store");

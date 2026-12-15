@@ -4,6 +4,7 @@ const {specFor,createCapture,compare}=require("../services/audit-snapshots");
 const {attemptedFields}=require("../services/audit-outcome");
 const tenantRules=require("../services/tenant-audit-rules").rules;
 const rules=[
+ ["PUT",/^\/admin\/diagnostics\/alert-policy\/?$/,"diagnostics.thresholds"],
  ["PUT",/^\/admin\/audit\/retention\/?$/,"audit.retention"],
  ["GET",/^\/admin\/audit\/export\/?$/,"audit.export"],
  ["POST",/^\/tenants\/?$/,"tenants.upsert"],

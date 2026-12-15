@@ -24,7 +24,8 @@ const specs={
 };
 const words=s=>s?s.split(" "):[];
 const configFields=["monitorEnabled","notificationsEnabled","minSeverity","events.opened","events.severity","events.resolved","webhook.enabled","webhook.url","webhook.method","webhook.headers","webhook.template","telegram.enabled","telegram.token","telegram.chats","baileys.enabled","baileys.phones"];
-const allowed=new Set(["perguntas","vinculos","configuracao_provedor","membros","quantidade_membros",...configFields,...Object.values(specs).flatMap(s=>[...words(s.fields),...words(s.secret),...(s.role?["role"]:[]),...(s.extra||[]).flatMap(e=>words(e.fields))])]);
+const {auditKeys:alertPolicyFields}=require("./diagnostics/alert-policy");
+const allowed=new Set([...alertPolicyFields,"perguntas","vinculos","configuracao_provedor","membros","quantidade_membros",...configFields,...Object.values(specs).flatMap(s=>[...words(s.fields),...words(s.secret),...(s.role?["role"]:[]),...(s.extra||[]).flatMap(e=>words(e.fields))])]);
 const protectedFields=new Set(["perguntas","vinculos","configuracao_provedor","membros",...Object.values(specs).flatMap(s=>words(s.secret)),"webhook.url","webhook.headers","webhook.template","telegram.token","telegram.chats","baileys.phones"]);
 const idOK=v=>typeof v==="string"&&/^[A-Za-z0-9_.:+-]{1,128}$/.test(v);
 const quote=k=>"\x60"+k+"\x60";

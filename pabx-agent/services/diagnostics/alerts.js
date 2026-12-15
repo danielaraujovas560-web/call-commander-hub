@@ -1,31 +1,38 @@
+const { metrics } = require("./alert-policy");
 const finite=v=>typeof v==="number"&&Number.isFinite(v)&&v>=0;
 const percent=(used,total)=>finite(used)&&finite(total)&&total>0?100*used/total:null;
-function observations(s){
+function observations(s,policy){
  const out=[],at=Date.parse(s.sampledAt);
- const add=(key,label,value,w,c,time=at)=>out.push({key,label,value:finite(value)?value:null,warning:w,critical:c,at:time});
- const status=(key,label,v)=>add(key,label,v==="online"?0:v==="unavailable"?1:null,1,1);
+ const add=(key,label,value,time=at)=>{
+  const metric=key.split(":")[0];
+  const limits=policy?.thresholds[metric]??metrics[metric];
+  out.push({key,label,value:finite(value)?value:null,warning:limits?.warning??1,
+   critical:limits?.critical??1,margin:limits?.margin??0,
+   confirm:policy?.confirmSamples,recover:policy?.recoverySamples,at:time});
+ };
+ const status=(key,label,v)=>add(key,label,v==="online"?0:v==="unavailable"?1:null);
  const sys=s.system||{},infra=s.infrastructure,db=s.databaseDetails;
- add("cpu","CPU (%)",sys.cpuPercent,80,95);
- add("ram","RAM (%)",finite(infra?.memory?.available)?percent(sys.memoryTotalBytes-infra.memory.available,sys.memoryTotalBytes):null,80,95);
- add("disk","Disco (%)",sys.disk?percent(sys.disk.totalBytes-sys.disk.availableBytes,sys.disk.totalBytes):null,80,95);
- add("db.connections","MariaDB conexões (%)",percent(db?.status?.Threads_connected,db?.limit),75,90,db?.sampledAt);
+ add("cpu","CPU (%)",sys.cpuPercent);
+ add("ram","RAM (%)",finite(infra?.memory?.available)?percent(sys.memoryTotalBytes-infra.memory.available,sys.memoryTotalBytes):null);
+ add("disk","Disco (%)",sys.disk?percent(sys.disk.totalBytes-sys.disk.availableBytes,sys.disk.totalBytes):null);
+ add("db.connections","MariaDB conexões (%)",percent(db?.status?.Threads_connected,db?.limit),db?.sampledAt);
  status("db.status","MariaDB: acesso indisponível",s.database?.status);
  status("ami.status","AMI: acesso indisponível",s.asterisk?.status);
  status("ari.status","ARI: acesso indisponível",s.ari?.status);
- add("ami.latency","Latência AMI (ms)",s.amiLatencyMs,100,300);
- add("ari.latency","Latência ARI (ms)",s.ari?.latencyMs,100,300);
- for(const p of infra?.processes||[])add("fd:"+p.service,"Descritores "+p.service+" (%)",percent(p.fds,p.fdLimit),75,90,infra.sampledAt);
+ add("ami.latency","Latência AMI (ms)",s.amiLatencyMs);
+ add("ari.latency","Latência ARI (ms)",s.ari?.latencyMs);
+ for(const p of infra?.processes||[])add("fd:"+p.service,"Descritores "+p.service+" (%)",percent(p.fds,p.fdLimit),infra.sampledAt);
  const tasks=infra?.taskprocessors;
- if(tasks)for(const t of tasks.rows)add("task:"+t.name,"Fila "+t.name+" (%)",percent(t.queued,t.high),75,100,tasks.sampledAt);
+ if(tasks)for(const t of tasks.rows)add("task:"+t.name,"Fila "+t.name+" (%)",percent(t.queued,t.high),tasks.sampledAt);
  if(s.trunks?.status==="online")for(const t of s.trunks.rows){
  const last=t.monitor?.history?.at(-1);if(!last)continue;
- add("trunk:"+t.endpoint,"Latência "+t.endpoint+" (ms)",last.latencyMs,150,300,last.at);
- add("trunk.down:"+t.endpoint,"Tronco "+t.endpoint+" indisponível",last.state==="down"?1:last.state==="up"?0:null,1,1,last.at);
+ add("trunk:"+t.endpoint,"Latência "+t.endpoint+" (ms)",last.latencyMs,last.at);
+ add("trunk.down:"+t.endpoint,"Tronco "+t.endpoint+" indisponível",last.state==="down"?1:last.state==="up"?0:null,last.at);
  }
  // Aggregate RTP observations to avoid unbounded per-call incident cardinality.
- for(const [key,label,field,w,c] of [["rtp.loss","Perda RTP máxima (%)","lossPercent",3,5],["rtp.jitter","Jitter RTP máximo (ms)","jitterMs",30,50]]){
+ for(const [key,label,field] of [["rtp.loss","Perda RTP máxima (%)","lossPercent"],["rtp.jitter","Jitter RTP máximo (ms)","jitterMs"]]){
  const values=(s.media?.sessions||[]).map(r=>r[field]).filter(finite);
- add(key,label,values.length?Math.max(...values):null,w,c);
+ add(key,label,values.length?Math.max(...values):null);
  }
  return out;
 }
@@ -38,13 +45,19 @@ function createEngine({confirm=3,maxKeys=10000,maxHistory=200,maxGap=120000,rete
  let st=states.get(r.key);
  if(!st){if(states.size>=maxKeys)continue;st={at:-Infinity,count:0,level:null,incident:null};states.set(r.key,st);}
  if(r.at<=st.at)continue;
- if(r.at-st.at>maxGap){st.count=0;st.level=null;}
+ const signature=[r.warning,r.critical,r.margin,r.confirm,r.recover].join("|");
+ if(r.at-st.at>maxGap||st.signature!==signature){st.count=0;st.level=null;}
+ st.signature=signature;
  st.at=r.at;
  if(!finite(r.value)){st.count=0;st.level=null;continue;}
- const level=r.value>=r.critical?"critical":r.value>=r.warning?"warning":"normal";
+ const margin=r.margin??0;
+ const critical=r.critical-(st.incident?.severity==="critical"?margin:0);
+ const warning=r.warning-(st.incident?margin:0);
+ const level=r.value>=critical?"critical":r.value>=warning?"warning":"normal";
  if(st.level===level){st.count++;st.peak=Math.max(st.peak,r.value);}else{st.level=level;st.count=1;st.since=r.at;st.peak=r.value;}
  if(st.incident){st.incident.lastSeenAt=r.at;st.incident.value=r.value;st.incident.peak=Math.max(st.incident.peak,r.value);}
- if(st.count<confirm)continue;
+ const recovering=st.incident&&(level==="normal"||(st.incident.severity==="critical"&&level==="warning"));
+ if(st.count<(recovering?(r.recover??confirm):(r.confirm??confirm)))continue;
  if(level==="normal"){if(st.incident){history.unshift({...st.incident,resolvedAt:r.at,durationMs:r.at-st.incident.startedAt});history.length=Math.min(history.length,maxHistory);st.incident=null;}}
  else if(!st.incident)st.incident={id:++sequence,key:r.key,label:r.label,severity:level,startedAt:st.since,confirmedAt:r.at,lastSeenAt:r.at,value:r.value,peak:st.peak,threshold:level==="critical"?r.critical:r.warning};
  else{st.incident.severity=level;st.incident.threshold=level==="critical"?r.critical:r.warning;}
@@ -59,10 +72,10 @@ function createEngine({confirm=3,maxKeys=10000,maxHistory=200,maxGap=120000,rete
  function acknowledge(id,user,now=Date.now()){const incident=[...states.values()].map(s=>s.incident).find(x=>x?.id===id);if(!incident)return false;if(!incident.acknowledgedAt){incident.acknowledgedAt=now;incident.acknowledgedBy=String(user);}return true;}
  return {ingest,snapshot,exportState,restore,acknowledge};
 }
-function createMonitor(collect,{interval=30000,engine=createEngine(),storeFactory=null,notifier=null}={}){
- let timer=null,running=false,enabled=false,lastErrorAt=null,store=null,persistenceError=false;
+function createMonitor(collect,{interval=30000,engine=createEngine(),storeFactory=null,notifier=null,loadPolicy=null}={}){
+ let timer=null,running=false,enabled=false,lastErrorAt=null,store=null,persistenceError=false,policy;
  function persist(){if(!storeFactory)return;try{if(!store)throw Error("storage unavailable");store.save(engine.exportState());persistenceError=false;}catch{persistenceError=true;}}
- async function tick(){if(running||!enabled)return;running=true;try{const rows=observations(await collect());const before=notifier?structuredClone(engine.exportState()):null;engine.ingest(rows);persist();if(notifier)notifier.publish(require("./alert-notifications").transitions(before,engine.exportState()));lastErrorAt=null;}catch{lastErrorAt=Date.now();}finally{running=false;if(enabled){timer=setTimeout(tick,interval);timer.unref?.();}}}
+ async function tick(){if(running||!enabled)return;running=true;try{if(loadPolicy){try{policy=await loadPolicy();}catch{/* Keep the last validated policy. */}}const rows=observations(await collect(),policy);const before=notifier?structuredClone(engine.exportState()):null;engine.ingest(rows);persist();if(notifier)notifier.publish(require("./alert-notifications").transitions(before,engine.exportState()));lastErrorAt=null;}catch{lastErrorAt=Date.now();}finally{running=false;if(enabled){timer=setTimeout(tick,interval);timer.unref?.();}}}
  return {start(){if(enabled)return;enabled=true;if(storeFactory&&!store){try{store=storeFactory();engine.restore(store.load());}catch{persistenceError=true;}}timer=setTimeout(tick,interval);timer.unref?.();},stop(){enabled=false;clearTimeout(timer);},acknowledge(id,user){if(!enabled||!engine.acknowledge(id,user))return false;persist();return true;},snapshot(){return {enabled,lastErrorAt,notifications:notifier?.snapshot(),persistence:storeFactory?(persistenceError?"unavailable":store?"online":"inactive"):"memory",...engine.snapshot()};}};
 }
 module.exports={observations,createEngine,createMonitor};
