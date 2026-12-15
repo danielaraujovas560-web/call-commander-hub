@@ -29,7 +29,7 @@ const rules=[
  ["POST",/^\/admin\/diagnostics\/notification-baileys\/connect\/?$/,"notifications.connect"],
  ["POST",/^\/admin\/diagnostics\/notification-baileys\/disconnect\/?$/,"notifications.disconnect"],
 ];
-const extraTenant=[["GET",/^\/gravacoes\/[^/]+\/([^/]+)\/?$/,"recordings.access"],["GET",/^\/cdr\/ura\/([^/]+)\/extrato-ia\/?$/,"cdr.ai_access"],["POST",/^\/conferencias-controle\/[^/]+\/([^/]+)\/mute\/?$/,"conferences.mute"]];
+const extraTenant=[["GET",/^\/cdr\/exportar\/(?:geral|fila|ura|ura-ia|ddd|satisfacao|pesquisa|cidades-entrada|cidades-saida)\/?$/,"cdr.export"],["GET",/^\/gravacoes\/[^/]+\/([^/]+)\/?$/,"recordings.access"],["GET",/^\/cdr\/ura\/([^/]+)\/extrato-ia\/?$/,"cdr.ai_access"],["POST",/^\/conferencias-controle\/[^/]+\/([^/]+)\/mute\/?$/,"conferences.mute"]];
 function matchTenant(method,path){for(const [verb,pattern,action] of [...tenantRules,...extraTenant]){if(method!==verb)continue;const found=pattern.exec(path);if(found)return {action,resourceId:found[1]||null,tenantScoped:true};}return null;}
 function match(method,path){
  for(const [verb,pattern,action] of rules){if(method!==verb)continue;const found=pattern.exec(path);if(found)return {action,resourceId:found[1]||null};}return matchTenant(method,path);

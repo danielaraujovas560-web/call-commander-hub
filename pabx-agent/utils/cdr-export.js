@@ -96,6 +96,8 @@ function cdrExportEndpoint(router, path, configs) {
           ? "xlsx"
           : null;
     if (!formato) return res.status(400).json({ error: "Formato inválido" });
+    // Both values are validated before they become audit metadata.
+    res.locals.adminAudit = { ...res.locals.adminAudit, resourceId: `${tipo}.${formato}` };
     if (
       !cfg.select ||
       !(cfg.from || cfg.table) ||

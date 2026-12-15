@@ -4,6 +4,7 @@ import {authenticatedAgentFetch} from "@/lib/agent.server";
 export const auditLabels:Record<string,string>={
   "auth.login": "Login no painel",
   "audit.export": "Exportação de auditoria",
+  "cdr.export": "Exportação de relatório",
   "audit.retention": "Política de retenção",
   "auth.logout": "Logout do painel",
   "softphone.login": "Login do softphone",
