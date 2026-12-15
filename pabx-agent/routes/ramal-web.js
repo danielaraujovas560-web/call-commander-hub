@@ -1,44 +1,15 @@
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
-const jwt = require("jsonwebtoken");
+const { issueTicket } = require("../services/ws-access");
 const { JWT_SECRET, WSS_URL, SIP_PORT } = process.env;
 
 router.get("/ws/ramais/token", async (req, res) => {
+  res.set("Cache-Control", "no-store");
   try {
-    if (req.authType === "ramal") {
-      const ticket = jwt.sign(
-        {
-          sub: req.ramalEndpointId,
-          endpoint_id: req.ramalEndpointId,
-          tenant_id: req.ramalTenantId,
-          type: "ramal_ws",
-        },
-        JWT_SECRET,
-        { expiresIn: "60s" },
-      );
-
-      return res.json({ ticket });
-    }
-
-    const tenantId = req.tenantId;
-
-    const ticket = jwt.sign(
-      {
-        sub: req.userId,
-        role: req.role,
-        tenant_id: tenantId,
-        type: "ramal_ws",
-      },
-      JWT_SECRET,
-      { expiresIn: "60s" },
-    );
-
-    return res.json({ ticket });
-  } catch (e) {
-    return res.status(500).json({
-      error: String(e.message || e),
-    });
+    return res.json({ ticket: issueTicket(req, JWT_SECRET) });
+  } catch {
+    return res.status(503).json({ error: "Ticket indisponível." });
   }
 });
 

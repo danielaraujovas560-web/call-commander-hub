@@ -3,7 +3,7 @@
 // iniciar({ server, jwtSecret }) deve ser executado uma vez, após app.listen().
 const WebSocket = require("ws");
 const WebSocketServer = WebSocket.Server;
-const jwt = require("jsonwebtoken");
+const { authenticate } = require("./ws-access");
 const { URL } = require("url");
 const { amiReady, amiAction, nextActionId, onAmiEvent } = require("../ami");
 const logger = require("../utils/logger");
@@ -280,22 +280,13 @@ function iniciar({ server, jwtSecret }) {
     if (pathname !== "/ws/conferencias") return;
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit("connection", ws, req));
   });
-  wss.on("connection", (ws, req) => {
+  wss.on("connection", async (ws, req) => {
     ws.isAlive = true;
     ws.on("pong", () => {
       ws.isAlive = true;
     });
-    let claims;
-    try {
-      const ticket = new URL(req.url, "http://localhost").searchParams.get("ticket");
-      if (!ticket) throw Error("ticket ausente");
-      claims = jwt.verify(ticket, jwtSecret);
-      if (claims.type !== "ramal_ws" || !claims.sub || !claims.tenant_id)
-        throw Error("ticket inválido");
-    } catch {
-      ws.close(1008, "não autenticado");
-      return;
-    }
+    const claims = await authenticate(ws, req, jwtSecret);
+    if (!claims || ws.readyState !== 1) return;
     const tenant = String(claims.tenant_id);
     ws.confEndpointLogico = claims.endpoint_id
       ? String(claims.endpoint_id).replace(/-(web|mobile)$/i, "")

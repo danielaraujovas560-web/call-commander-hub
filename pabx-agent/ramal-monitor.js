@@ -12,7 +12,7 @@
 const WebSocket = require("ws");
 const WebSocketServer = WebSocket.Server;
 const { URL } = require("url");
-const jwt = require("jsonwebtoken");
+const { authenticate } = require("./services/ws-access");
 const { JWT_SECRET } = process.env;
 const { setCustomDeviceState } = require("./ami");
 const logger = require("./utils/logger");
@@ -835,28 +835,6 @@ function registrarEventos(ariClient, queryFn) {
 }
 
 // ─── WebSocket Server ─────────────────────────────────────────────────────────
-function autenticarTicket(req) {
-  const params = new URL(req.url, "http://localhost").searchParams;
-  const ticket = params.get("ticket");
-
-  if (!ticket) return null;
-
-  try {
-    const payload = jwt.verify(ticket, JWT_SECRET);
-
-    if (payload.type !== "ramal_ws" || !payload.sub || !payload.tenant_id) {
-      return null;
-    }
-
-    return {
-      userId: payload.sub,
-      tenantId: String(payload.tenant_id),
-    };
-  } catch {
-    return null;
-  }
-}
-
 function iniciarWebSocket(httpServer) {
   const existente = webSocketsPorServidor.get(httpServer);
 
@@ -893,17 +871,10 @@ function iniciarWebSocket(httpServer) {
     }
   });
 
-  wss.on("connection", (ws, req) => {
-    logger.debug("[WS] tentativa de conexão recebida");
-
-    const auth = autenticarTicket(req);
-
-    if (!auth) {
-      ws.close(1008, "não autenticado");
-      return;
-    }
-
-    const tenantId = String(auth.tenantId);
+  wss.on("connection", async (ws, req) => {
+    const claims = await authenticate(ws, req, JWT_SECRET);
+    if (!claims || ws.readyState !== 1) return;
+    const tenantId = String(claims.tenant_id);
 
     if (!clientes[tenantId]) {
       clientes[tenantId] = new Set();

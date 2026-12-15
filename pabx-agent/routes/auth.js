@@ -28,29 +28,35 @@ router.post("/auth/login", async (req, res) => {
       [u.id],
     );
     const role = roleRow?.role || "cliente";
-    const token = jwt.sign({ sub: String(u.id), role, type: "user" }, JWT_SECRET, { expiresIn: "8h", algorithm: "HS256" });
+    const token = jwt.sign({ sub: String(u.id), role, type: "user" }, JWT_SECRET, { expiresIn: "8h", algorithm: "HS256", jwtid: require("node:crypto").randomUUID() });
     authenticated={id:String(u.id),role};
     res.json({ token, user: { id: u.id, nome: u.nome, email: u.email, role } });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(500).json({ error: "Serviço de autenticação indisponível." });
   }
 });
 
 router.post("/auth/logout",requireJwt,(req,res)=>{
  if(req.authType!=="user"||!req.userId)return res.status(403).json({error:"Acesso negado."});
  res.once("finish",()=>{void audit.record({...origin(req),action:"auth.logout",actorId:req.userId,actorRole:req.role,status:res.statusCode}).catch(()=>{});});
- res.json({ok:true});
+ try {
+   require("../services/session-state").state().consume("logout:" + req.sessionKey, req.accessExpiry);
+   res.json({ok:true});
+ } catch {
+   res.status(503).json({error:"Não foi possível revogar a sessão."});
+ }
 });
 
 router.get("/auth/me", requireJwt, async (req, res) => {
   try {
+    if (req.authType !== "user") return res.sendStatus(403);
     const [rows] = await pool.query("SELECT id, nome, email FROM profiles WHERE id = ?", [
       req.userId,
     ]);
     if (!rows.length) return res.status(404).json({ error: "usuário não encontrado" });
     res.json({ user: { ...rows[0], role: req.role }, role: req.role });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(500).json({ error: "Serviço de autenticação indisponível." });
   }
 });
 

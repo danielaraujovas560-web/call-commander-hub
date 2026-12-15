@@ -1,3 +1,4 @@
+const { issueSession } = require("../services/ramal-session");
 const {origin}=require("../services/audit-origin");
 const express = require("express");
 const router = express.Router();
@@ -24,18 +25,11 @@ router.post("/ramal-auth/login", async (req, res) => {
     const r = rows[0];
     auditIdentity.resourceId=String(r.endpoint_id);auditIdentity.tenantId=Number(r.tenant_id);
 
-    const token = gerarTokenRamal(r);
 
     const refreshToken = randomBytes(48).toString("base64url");
     const refreshTokenHash = createHash("sha256").update(refreshToken).digest("hex");
 
-    const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000);
-
-    await pool.query(
-      `INSERT INTO ramal_sessions (tenant_id, endpoint_id, refresh_token_hash, expires_at) VALUES(?, ?, ?, ?)`,
-      [r.tenant_id, `${r.endpoint_id}-web`, refreshTokenHash, expiresAt],
-    );
-
+    const token = await issueSession(pool, r, refreshTokenHash, null, gerarTokenRamal);
     res.json({
       ok: true,
       token,
@@ -52,7 +46,7 @@ router.post("/ramal-auth/login", async (req, res) => {
         .split("/")[0],
     });
   } catch (e) {
-    res.status(500).json({ error: String(e.message || e) });
+    res.status(500).json({ error: "Serviço de autenticação indisponível." });
   }
 });
 
@@ -60,7 +54,7 @@ router.post("/ramal-auth/refresh", async (req, res) => {
   const auditIdentity=track(req,res,"softphone.refresh");
   const { refreshToken } = req.body || {};
 
-  if (!refreshToken) return res.status(401).json({ error: "refreshToken obrigatório" });
+  if (typeof refreshToken !== "string" || !/^[A-Za-z0-9_-]{64}$/.test(refreshToken)) return res.status(401).json({ error: "refreshToken obrigatório" });
 
   try {
     // Calcula o hash do refresh token recebido
@@ -115,36 +109,14 @@ router.post("/ramal-auth/refresh", async (req, res) => {
     const r = ramais[0];
     auditIdentity.resourceId=String(r.endpoint_id);auditIdentity.tenantId=Number(r.tenant_id);
 
-    // Gera novo JWT de acesso
-    const token = gerarTokenRamal(r);
 
     // Gera novo refresh token
     const newRefreshToken = randomBytes(48).toString("base64url");
     const newRefreshTokenHash = createHash("sha256").update(newRefreshToken).digest("hex");
 
-    // Nova validade: mais 8 horas
-    const expiresAt = new Date(Date.now() + 8 * 60 * 60 * 1000);
-
-    // Rotaciona o refresh token:
-    // primeiro invalida o antigo
-    await pool.query(
-      `UPDATE ramal_sessions SET revoked_at = NOW(), last_used_at = NOW() WHERE id = ?`,
-      [session.id],
-    );
-
-    // Depois cria a nova sessão
-    await pool.query(
-      `
-        INSERT INTO ramal_sessions (
-          tenant_id,
-          endpoint_id,
-          refresh_token_hash,
-          expires_at
-        )
-        VALUES (?, ?, ?, ?)
-      `,
-      [r.tenant_id, `${r.endpoint_id}-web`, newRefreshTokenHash, expiresAt],
-    );
+    const token = await issueSession(pool, r, newRefreshTokenHash,
+      { id: session.id, hash: refreshTokenHash }, gerarTokenRamal);
+    if (!token) return res.status(401).json({ error: "Sessão expirada ou já utilizada." });
 
     return res.json({
       ok: true,
@@ -163,7 +135,7 @@ router.post("/ramal-auth/refresh", async (req, res) => {
     });
   } catch (e) {
     return res.status(500).json({
-      error: String(e.message || e),
+      error: "Serviço de autenticação indisponível.",
     });
   }
 });
@@ -172,7 +144,7 @@ router.post("/ramal-auth/logout", async (req, res) => {
   const auditIdentity=track(req,res,"softphone.logout");
   const { refreshToken } = req.body || {};
 
-  if (!refreshToken) {
+  if (typeof refreshToken !== "string" || !/^[A-Za-z0-9_-]{64}$/.test(refreshToken)) {
     return res.json({ ok: true });
   }
 
@@ -197,7 +169,7 @@ router.post("/ramal-auth/logout", async (req, res) => {
     });
   } catch (e) {
     return res.status(500).json({
-      error: String(e.message || e),
+      error: "Serviço de autenticação indisponível.",
     });
   }
 });
