@@ -115,6 +115,8 @@ export function AppShell({ children }: { children: ReactNode }) {
 }
 
 // ---------- main sidebar ----------
+const sidebarHeaderClass = "flex h-[53px] shrink-0 items-center border-b px-4";
+
 function MainSidebar({
   pathname,
   isAdmin,
@@ -128,7 +130,7 @@ function MainSidebar({
 
   return (
     <aside className="flex h-full w-60 shrink-0 flex-col border-r bg-card">
-      <div className="flex h-16 shrink-0 items-center gap-2 px-4 border-b">
+      <div className={cn(sidebarHeaderClass, "gap-2")}>
         <div className="flex h-8 w-8 items-center justify-center rounded bg-primary text-primary-foreground">
           <PhoneCall className="h-4 w-4" />
         </div>
@@ -259,7 +261,7 @@ function ClienteSidebar({ pathname, isAdmin, onLogout }: { pathname: string; isA
 
   return (
     <aside className="flex h-full w-60 shrink-0 flex-col border-r bg-card">
-      <div className="flex flex-col gap-1 px-4 py-4 border-b">
+      <div className={sidebarHeaderClass}>
         <Link
           to="/clientes"
           className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
