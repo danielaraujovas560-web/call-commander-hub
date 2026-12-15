@@ -32,3 +32,82 @@ test("webhook rejects unsafe protocol, local networks and private IPs",()=>{
 });
 
 test("Baileys pairing is independent of notification activation",async()=>{let paired=0;const service=createService({filename:":memory:",repository:{load:async()=>({monitorEnabled:false,details:null})},baileys:{connect:async()=>{paired++;return {status:"qr_ready"};}}});assert.equal(service.settings().baileys.enabled,false);assert.equal((await service.connect()).status,"qr_ready");assert.equal(paired,1);assert.equal(service.snapshot().enabled,false);await assert.rejects(service.testChannel("baileys"),/Canal desativado/);});
+
+test("HTTP pins DNS, handles Node lookup variants, and returns without following redirects", async () => {
+ const { safePost }=require("./notification-http");
+ const { EventEmitter }=require("node:events");
+ let lookups=0, requests=0;
+ const resolve=async ()=>{lookups++;return [{address:"8.8.8.8",family:4}];};
+ const request=(url,opts,respond)=>{
+  requests++;
+  assert.equal(url.hostname,"example.com");
+  assert.equal(opts.agent,false);
+  opts.lookup(url.hostname, {all:true}, (err, addresses)=>{
+   assert.ifError(err);assert.deepEqual(addresses,[{address:"8.8.8.8",family:4}]);
+  });
+  opts.lookup(url.hostname, {all:false}, (err,address,family)=>{
+   assert.ifError(err);assert.equal(address,"8.8.8.8");assert.equal(family,4);
+  });
+  const req=new EventEmitter();
+  req.end=()=>respond({statusCode:302,destroy(){}});
+  return req;
+ };
+ await assert.rejects(safePost("https://example.com/path",{},{},"POST",{resolve,request}),/Resposta HTTP/);
+ assert.equal(lookups,1);
+ assert.equal(requests,1);
+ await assert.rejects(safePost("https://example.com/path",{},{},"POST",{
+  resolve:async()=>[{address:"8.8.8.8",family:4},{address:"fe90::1",family:6}],request,
+ }),/Destino de rede/);
+ assert.equal(requests,1);
+ for(const ip of ["fe90::1","fec0::1","2002::1","::ffff:8.8.8.8","100.64.0.1","192.0.2.1"])
+  assert.ok(blocked(ip),ip);
+ assert.equal(blocked("2606:4700:4700::1111"),false);
+ assert.throws(()=>urlCheck("https://foo.internal./path"));
+});
+
+test("A DNS timeout cannot open a delayed HTTP connection", async()=>{
+ const {safePost}=require("./notification-http");
+ let resolve;
+ const dns=new Promise(done=>{resolve=done;});
+ await assert.rejects(safePost("https://example.com",{},{},"POST",{
+  resolve:()=>dns,request:()=>assert.fail("unexpected request"),timeoutMs:15,
+ }),/Tempo limite/);
+ resolve([{address:"8.8.8.8",family:4}]);
+ await new Promise(done=>setImmediate(done));
+});
+
+test("Changed webhooks cancel stale targets and new send failures do not expose secrets", async()=>{
+ let now=1000000;
+ const sends=[];
+ const service=createService({filename:":memory:",clock:()=>now,
+  repository:{save:async()=>{}},baileys:{},sender:async(_,url)=>{
+   sends.push(url);throw Error("provider included synthetic-secret");
+  }});
+ const event={type:"opened",incident:{ label:"fixture",severity:"warning" }};
+ const save=async url=>service.save({notificationsEnabled:true,webhook:{enabled:true,url}});
+ await save("https://example.com/old?key=synthetic-secret");
+ service.enqueue([event]);
+ await save("https://example.com/new");
+ service.enqueue([event]);
+ await service.processDue();
+ assert.deepEqual(sends,["https://example.com/new"]);
+ assert.ok(service.history().some(row=>row.state==="cancelled"));
+ assert.match(JSON.stringify(service.history()),/Falha na entrega/);
+ assert.doesNotMatch(JSON.stringify(service.history()),/synthetic-secret/);
+ await assert.rejects(service.testChannel("webhook"),error=>error.message==="Falha na entrega");
+ now+=86400001;
+ await service.processDue();
+ assert.equal(service.snapshot().pending,0);
+});
+
+test("Notification backlog is capped while incident inbox remains available", async()=>{
+ const {service}=fixture();
+ await service.save({notificationsEnabled:true,telegram:{
+  enabled:true,token:"123:fixture",chats:"1,2,3,4,5,6,7,8,9,10",
+ }});
+ const event={type:"opened",incident:{label:"fixture",severity:"warning"}};
+ service.enqueue(Array(101).fill(event));
+ assert.equal(service.snapshot().pending,1000);
+ assert.equal(service.snapshot().dropped,10);
+ assert.equal(service.inbox("u").unread,101);
+});
