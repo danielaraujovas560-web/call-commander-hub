@@ -65,7 +65,7 @@ const { iniciarMonitor, reconciliarEstadoRamais } = require("./ramal-monitor");
 const { connectARI, setAriClientHandler } = require("./ari");
 const { iniciar: iniciarConfbridgeMonitor } = require("./services/confbridgeMonitor");
 
-const { PABX_AGENT_SECRET, JWT_SECRET, PORT = "8787", AUDIO_UPLOAD_LIMIT = "1gb" } = process.env;
+const { PABX_AGENT_SECRET, JWT_SECRET, PORT = "8787" } = process.env;
 
 if (!PABX_AGENT_SECRET || PABX_AGENT_SECRET.length < 16) {
   console.error("PABX_AGENT_SECRET ausente ou curto demais (>=16 chars). Edite .env e reinicie.");
@@ -167,11 +167,8 @@ onAmiConnect(async () => {
 });
 
 const app = express();
-app.set("trust proxy", 1);
-app.use(express.json({
-  limit: AUDIO_UPLOAD_LIMIT,
-  verify: hmacMiddleware.markJsonPayload,
-}));
+const { trustLocalProxy, requestIngress, jsonBody, parserError } = require("./middleware/request-ingress");
+app.set("trust proxy", trustLocalProxy);
 app.use(
   rateLimit({
     windowMs: 60_000,
@@ -180,6 +177,9 @@ app.use(
     legacyHeaders: false,
   }),
 );
+
+app.use(requestIngress());
+app.use(jsonBody(express, hmacMiddleware.markJsonPayload));
 
 app.use(hmacMiddleware);
 app.use(health);
@@ -228,8 +228,10 @@ app.use(pesquisaSatisfacao);
 app.use(gravacoes);
 app.use(audios);
 
-app.use((err, _req, res, _next) => {
-  console.error(err);
+app.use((err, _req, res, next) => {
+  if (res.headersSent) return next(err);
+  if (parserError(err, res)) return;
+  console.error("[HTTP] Falha no processamento da requisição.");
   res.status(500).json({ error: "internal" });
 });
 
