@@ -12,17 +12,25 @@ function middleware(window) {
   const mod = {};
   const env = { PABX_AGENT_SECRET: secret, SIGNATURE_WINDOW: window };
   const warnings = [];
+  const used = new Set();
+  const fakeState = { consume(key) {
+    if (used.has(key)) return false;
+    used.add(key);
+    return true;
+  } };
+  const load = id => id === "../services/session-state" ? { state: () => fakeState } : require(id);
   compileFunction(source, ["module", "require", "process", "Date", "console"])(
-    mod, require, { env }, { now: () => now * 1000 }, { warn: line => warnings.push(line) });
+    mod, load, { env }, { now: () => now * 1000 }, { warn: line => warnings.push(line) });
   return { verify: mod.exports, warnings };
 }
 
-function check(verify, { ts = String(now), body = "", req = {}, override = {} } = {}) {
+function check(verify, { ts = String(now), body = "", req = {}, override = {}, nonce = crypto.randomBytes(24).toString("hex") } = {}) {
   const method = "POST", originalUrl = "/fixture?item=1";
   const hash = crypto.createHash("sha256").update(body).digest("hex");
   const signature = crypto.createHmac("sha256", secret)
-    .update([ts, method, originalUrl, hash].join(".")).digest("hex");
-  const headers = { "X-Timestamp": ts, "X-Signature": signature, ...override };
+    .update(JSON.stringify(["pabx-v2", ts, nonce, method, originalUrl, hash, "",
+      crypto.createHash("sha256").update("").digest("hex"), ""])).digest("hex");
+  const headers = { "X-Timestamp": ts, "X-Signature-V2": signature, "X-Request-Nonce": nonce, ...override };
   const response = { status(code) { this.code = code; return this; }, json() {} };
   let calls = 0;
   verify(Object.assign(req, { path: "/fixture", method, originalUrl, header: key => headers[key] }),
@@ -47,7 +55,7 @@ test("HMAC rejects noncanonical timestamp and signature headers", () => {
   for (const ts of ["", "invalid", String(now * 1000), now + ".0", " " + now, "0" + now, [String(now)]])
     assert.equal(check(verify, { ts }), 401);
   for (const sig of ["", "a", "A".repeat(64), "0".repeat(64), ["abc"]])
-    assert.equal(check(verify, { override: { "X-Signature": sig } }), 401);
+    assert.equal(check(verify, { override: { "X-Signature-V2": sig } }), 401);
 });
 
 test("Invalid clock settings warn without logging the input and restore 30 seconds", () => {
@@ -85,5 +93,37 @@ test("Express JSON parser preserves payload presence for the HMAC middleware", a
     await new Promise((resolve, reject) => parse(req, {}, error => error ? reject(error) : resolve()));
     assert.equal(check(verify, { req, body }), 200);
     if (body) assert.equal(check(verify, { req }), 401);
+  }
+});
+
+test("Each signed request is accepted once, including two otherwise identical calls", () => {
+  const { verify } = middleware();
+  const nonce = crypto.randomBytes(24).toString("hex");
+  for (const key of ["Authorization", "X-Tenant-Id", "X-Audit-Signature", "X-Request-Nonce"]) {
+    assert.equal(check(verify, { nonce, override: { [key]: "changed" } }), 401);
+  }
+  assert.equal(check(verify, { nonce }), 200);
+  assert.equal(check(verify, { nonce }), 401);
+  assert.equal(check(verify), 200);
+});
+
+test("The actual panel signer interoperates with the agent for JSON, query strings and downloads", () => {
+  const source = fs.readFileSync(require("node:path").join(__dirname, "../../src/lib/agent.server.ts"), "utf8");
+  const signer = source.slice(source.indexOf("function signRequest("),source.indexOf("export async function agentFetch"));
+  const js = require("node:module").stripTypeScriptTypes(signer);
+  const sign = compileFunction(js+"\nreturn signRequest;",["createHash","createHmac","randomBytes","Date"])(
+    crypto.createHash,crypto.createHmac,crypto.randomBytes,{now:()=>now*1000});
+  const {verify} = middleware();
+  for (const [method,body] of [["POST",{}],["PUT",{value:"ação"}],["GET",undefined]]) {
+    const originalUrl = "/fixture?item=a%20b";
+    const headers = {Authorization:"Bearer synthetic","X-Tenant-Id":"8","X-Audit-Signature":"abc"};
+    sign(secret,method,originalUrl,JSON.stringify(body) || "",headers);
+    const req = {method,body,hasJsonPayload:!!body,path:"/fixture",originalUrl,header:key=>headers[key]};
+    let status;
+    const res = { status(code){status=code;return this;}, json(){} };
+    verify(req,res,()=>{status=200;});
+    assert.equal(status,200);
+    verify(req,res,()=>{status=200;});
+    assert.equal(status,401);
   }
 });

@@ -1,5 +1,5 @@
 import process from "node:process";
-import { createHash, createHmac } from "node:crypto";
+import { createHash, createHmac, randomBytes } from "node:crypto";
 import { isIP } from "node:net";
 import { getRequest } from "@tanstack/react-start/server";
 
@@ -23,10 +23,20 @@ function getConfig() {
   return { url: normalized.replace(/\/$/, ""), secret };
 }
 
-function sign(secret: string, timestamp: string, method: string, path: string, body: string) {
-  const bodyHash = createHash("sha256").update(body).digest("hex");
-  const payload = `${timestamp}.${method.toUpperCase()}.${path}.${bodyHash}`;
-  return createHmac("sha256", secret).update(payload).digest("hex");
+function signRequest(secret: string, method: string, path: string, body: string,
+  headers: Record<string, string>) {
+  const timestamp = String(Math.floor(Date.now() / 1000));
+  const nonce = randomBytes(24).toString("hex");
+  const hash = (value: string) => createHash("sha256").update(value).digest("hex");
+  const bodyHash = hash(body);
+  const payload = JSON.stringify(["pabx-v2", timestamp, nonce, method.toUpperCase(), path, bodyHash,
+    headers["X-Tenant-Id"] || "", hash(headers.Authorization || ""), headers["X-Audit-Signature"] || ""]);
+  headers["X-Timestamp"] = timestamp;
+  headers["X-Request-Nonce"] = nonce;
+  headers["X-Signature-V2"] = createHmac("sha256", secret).update(payload).digest("hex");
+  // The panel can hot-reload before the previous process is restarted.
+  headers["X-Signature"] = createHmac("sha256", secret)
+    .update(`${timestamp}.${method.toUpperCase()}.${path}.${bodyHash}`).digest("hex");
 }
 
 export async function agentFetch<T = unknown>(
@@ -46,26 +56,25 @@ export async function agentFetch<T = unknown>(
   const { url, secret } = getConfig();
   const method = options.method ?? "GET";
   const bodyStr = options.body == null ? "" : JSON.stringify(options.body);
-  const timestamp = Math.floor(Date.now() / 1000).toString();
 
   // path used for signing must include query string
   const fullPath = path.startsWith("/") ? path : `/${path}`;
-  const signature = sign(secret, timestamp, method, fullPath, bodyStr);
 
   const headers: Record<string, string> = {
-    "X-Timestamp": timestamp,
-    "X-Signature": signature,
     ...auditHeaders(secret,method,fullPath),
     "Content-Type": "application/json",
   };
   if (options.tenantId != null) headers["X-Tenant-Id"] = String(options.tenantId);
   if (options.bearerToken) headers["Authorization"] = `Bearer ${options.bearerToken}`;
 
+  const target = new URL(url + fullPath);
+  signRequest(secret, method, target.pathname + target.search, bodyStr, headers);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 15_000);
 
   try {
-    const res = await fetch(`${url}${fullPath}`, {
+    const res = await fetch(target, {
+      redirect: "error",
       method,
       headers,
       body: bodyStr || undefined,
@@ -108,14 +117,10 @@ export async function agentDownload(
 
   const method = "GET";
   const bodyStr = "";
-  const timestamp = Math.floor(Date.now() / 1000).toString();
 
   const fullPath = path.startsWith("/") ? path : `/${path}`;
-  const signature = sign(secret, timestamp, method, fullPath, bodyStr);
 
   const headers: Record<string, string> = {
-    "X-Timestamp": timestamp,
-    "X-Signature": signature,
     ...auditHeaders(secret,method,fullPath),
   };
 
@@ -127,11 +132,14 @@ export async function agentDownload(
     headers["Authorization"] = `Bearer ${options.bearerToken}`;
   }
 
+  const target = new URL(url + fullPath);
+  signRequest(secret, method, target.pathname + target.search, bodyStr, headers);
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), options.timeoutMs ?? 30000); // 30s timeout para downloads maiores
 
   try {
-    const res = await fetch(`${url}${fullPath}`, {
+    const res = await fetch(target, {
+      redirect: "error",
       method,
       headers,
       signal: controller.signal,
