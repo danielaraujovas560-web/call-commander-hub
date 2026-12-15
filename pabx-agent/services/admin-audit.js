@@ -43,7 +43,7 @@ function createAudit({pool,dev=process.env.DIAGNOSTICS_SIMULATION==="true",maxPe
   try{const e=normalize(event);await init();await insert(pool,e);written++;return true;}
   catch{failed++;return false;}finally{pending--;}
  }
- async function list(filters={}){
+ async function list(filters={}, conn=pool, knownTotal){
   await init();
   const limit=Math.min(100,Math.max(1,Number.isSafeInteger(Number(filters.limit))?Number(filters.limit):50)),page=Math.min(10000,Math.max(1,Number.isSafeInteger(Number(filters.page))?Number(filters.page):1));
   const clauses=[],args=[];
@@ -55,15 +55,37 @@ function createAudit({pool,dev=process.env.DIAGNOSTICS_SIMULATION==="true",maxPe
   const resolvedOutcome="COALESCE(a.outcome,CASE WHEN a.http_status NOT BETWEEN 200 AND 299 THEN 'failure' WHEN a.action IN ('auth.login','auth.logout','softphone.login','softphone.refresh','softphone.logout') THEN 'success' ELSE 'unverified' END)";
   if(filters.outcome){if(!outcomes.includes(filters.outcome))throw Error("Resultado inválido");clauses.push(resolvedOutcome+"=?");args.push(filters.outcome);}
   const days=filters.days==null?1:Number(filters.days);if(![1,7,30,90].includes(days))throw Error("Período inválido");
-  if(filters.from||filters.to){if(!validDate(filters.from)||!validDate(filters.to)||filters.from>filters.to||(Date.parse(filters.to)-Date.parse(filters.from))/86400000>90)throw Error("Intervalo inválido");clauses.push("a.created_at>=? AND a.created_at<DATE_ADD(?,INTERVAL 1 DAY)");args.push(filters.from,filters.to);}else{clauses.push("a.created_at>=DATE_SUB(NOW(),INTERVAL ? DAY)");args.push(days);}
+  if(filters.from||filters.to){if(!validDate(filters.from)||!validDate(filters.to)||filters.from>filters.to||(Date.parse(filters.to)-Date.parse(filters.from))/86400000>90)throw Error("Intervalo inválido");clauses.push("a.created_at>=? AND a.created_at<DATE_ADD(?,INTERVAL 1 DAY)");args.push(filters.from,filters.to);}else{clauses.push(conn===pool?"a.created_at>=DATE_SUB(NOW(),INTERVAL ? DAY)":"a.created_at>=DATE_SUB(?,INTERVAL ? DAY)");
+   if(conn!==pool)args.push(filters.before);
+   args.push(days);}
   if(filters.before){if(typeof filters.before!=="string"||!/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}(?:\.\d{3})?$/.test(filters.before))throw Error("Data inválida");clauses.push("a.created_at<=?");args.push(filters.before);}
   const where=" WHERE "+clauses.join(" AND "),from=" FROM "+table+" a LEFT JOIN profiles p ON p.id=a.actor_id";
-  const [[count]]=await pool.query("SELECT COUNT(*) AS total"+from+where,args);
-  const [rows]=await pool.query("SELECT a.id,DATE_FORMAT(a.created_at,'%Y-%m-%d %H:%i:%s') AS created_at,a.actor_id,a.actor_role,a.action,a.resource_id,a.tenant_id,(SELECT c.razao_social FROM clientes c WHERE c.tenant_id=a.tenant_id ORDER BY c.id LIMIT 1) AS client_name,a.http_status,a.source_ip,a.source_kind,a.user_agent,a.changes_json,a.attempted_json,a.error_code,COALESCE(a.actor_name_snapshot,p.nome) AS actor_name,"+resolvedOutcome+" AS outcome"+from+where+" ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?",[...args,limit,(page-1)*limit]);
-  return {page,limit,total:Number(count.total),items:rows.map(({changes_json,attempted_json,...row})=>({...row,changes:parseChanges(changes_json),attempted:parseAttempted(row.action,attempted_json),error_code:row.error_code||(row.outcome==="failure"?"rejected":null)})),status:snapshot()};
+  let total=knownTotal;
+  if(total===undefined){
+   const [[count]]=await conn.query("SELECT COUNT(*) AS total"+from+where,args);
+   total=Number(count.total);
+  }
+  if(conn!==pool&&total>1000)return {total,items:[]};
+  const [rows]=await conn.query("SELECT a.id,DATE_FORMAT(a.created_at,'%Y-%m-%d %H:%i:%s') AS created_at,a.actor_id,a.actor_role,a.action,a.resource_id,a.tenant_id,(SELECT c.razao_social FROM clientes c WHERE c.tenant_id=a.tenant_id ORDER BY c.id LIMIT 1) AS client_name,a.http_status,a.source_ip,a.source_kind,a.user_agent,a.changes_json,a.attempted_json,a.error_code,COALESCE(a.actor_name_snapshot,p.nome) AS actor_name,"+resolvedOutcome+" AS outcome"+from+where+" ORDER BY a.created_at DESC,a.id DESC LIMIT ? OFFSET ?",[...args,limit,(page-1)*limit]);
+  return {page,limit,total,items:rows.map(({changes_json,attempted_json,...row})=>({...row,changes:parseChanges(changes_json),attempted:parseAttempted(row.action,attempted_json),error_code:row.error_code||(row.outcome==="failure"?"rejected":null)})),status:snapshot()};
  }
- async function cutoff(){const [[row]]=await pool.query("SELECT DATE_FORMAT(NOW(3),'%Y-%m-%d %H:%i:%s.%f') AS at");return row.at.slice(0,23);}
+ async function cutoff(conn){const [[row]]=await conn.query("SELECT DATE_FORMAT(NOW(3),'%Y-%m-%d %H:%i:%s.%f') AS at");return row.at.slice(0,23);}
+ async function withExportSnapshot(read){
+  await init();
+  const conn=await pool.getConnection();
+  try{
+   await conn.query("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ");
+   await conn.query("START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY");
+   const before=await cutoff(conn);
+   const result=await read(before,(filters,total)=>list({...filters,before},conn,total));
+   await conn.commit();
+   return result;
+  }catch(error){
+   await conn.rollback().catch(()=>{});
+   throw error;
+  }finally{conn.release();}
+ }
  function snapshot(){return {ready,pending,written,failed,dropped,environment:dev?"dev":"production"};}
- return {init,record,recordInTransaction,committed,list,cutoff,snapshot};
+ return {init,record,recordInTransaction,committed,list,withExportSnapshot,snapshot};
 }
 module.exports={createAudit,normalize,cleanChanges,actions};

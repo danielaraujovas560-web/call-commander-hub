@@ -6,7 +6,8 @@ function createRetention({pool,audit,dev=process.env.DIAGNOSTICS_SIMULATION==="t
  let running=false,timer=null,lastRun=null,lastDeleted=0,lastError=false;
  function parse(rows){if(!rows.length)return 0;if(rows.length!==1)throw Error("Política duplicada");const raw=String(rows[0].valor);if(!/^\d+$/.test(raw)||!allowed.includes(Number(raw)))throw Error("Política inválida");return Number(raw);}
  async function load(conn=pool,lock=false){const [rows]=await conn.query("SELECT id,valor FROM config_geral WHERE chave=?"+(lock?" FOR UPDATE":""),[key]);return {days:parse(rows),rows};}
- async function status(){const {days}=await load();return {days,environment:dev?"dev":"production",lastRun,lastDeleted,lastError,running};}
+ function statusAt(days){return {days,environment:dev?"dev":"production",lastRun,lastDeleted,lastError,running};}
+ async function status(){return statusAt((await load()).days);}
  async function save(req,res){
   const days=req.body?.days;
   if(!allowed.includes(days)||days>0&&req.body?.confirm!==true)throw Object.assign(Error("Confirme a política de retenção."),{status:400});
@@ -18,8 +19,8 @@ function createRetention({pool,audit,dev=process.env.DIAGNOSTICS_SIMULATION==="t
    const after=await load(conn,true);if(after.days!==days)throw Error("Política não confirmada");
    await audit.recordInTransaction(conn,{...origin(req),action:"audit.retention",actorId:req.userId,actorRole:req.role,status:200,confirmed:true,resourceId:key,changes:{key:"auditoria.retencao",before:previous.days,after:days}});
    await conn.commit();audit.committed();res.locals.adminAudit={auditCommitted:true};
-  }catch(e){await conn.rollback();throw e;}finally{conn.release();}
-  return status();
+  }catch(e){await conn.rollback().catch(()=>{});throw e;}finally{conn.release();}
+  return statusAt(days);
  }
  async function sweep(){
   if(running)return;running=true;lastDeleted=0;lastError=false;
@@ -29,7 +30,7 @@ function createRetention({pool,audit,dev=process.env.DIAGNOSTICS_SIMULATION==="t
     try{await conn.beginTransaction();const {days}=await load(conn,true);
      if(days){const [result]=await conn.query("DELETE FROM "+table+" WHERE created_at<DATE_SUB(NOW(),INTERVAL ? DAY) ORDER BY created_at,id LIMIT ?",[days,batch]);removed=result.affectedRows;}
      await conn.commit();
-    }catch(e){await conn.rollback();throw e;}finally{conn.release();}
+    }catch(e){await conn.rollback().catch(()=>{});throw e;}finally{conn.release();}
     lastDeleted+=removed;if(removed<batch)break;
    }
   }catch{lastError=true;console.warn("[Audit] Falha na rotina de retenção.");}finally{lastRun=new Date().toISOString();running=false;}
