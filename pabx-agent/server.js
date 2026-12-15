@@ -136,34 +136,17 @@ onAmiEvent((evt) => {
 });
 console.log("[HEP] Listener AMI UserEvent(SipLink) registrado via onAmiEvent.");
 
-let restauracaoFilasEmAndamento = null;
+onAmiConnect(async isCurrent => {
+  console.log("[queue-restore] AMI conectado.");
+  await new Promise(resolve => setTimeout(resolve, 2000));
+  if (!isCurrent()) return;
+  console.log("[queue-restore] recarregando parâmetros das filas...");
+  await amiQueueReloadAll();
 
-onAmiConnect(async () => {
-  if (restauracaoFilasEmAndamento) {
-    console.log("[queue-restore] restauração já em andamento; ignorando callback duplicado.");
-    return restauracaoFilasEmAndamento;
-  }
-
-  restauracaoFilasEmAndamento = (async () => {
-    console.log("[queue-restore] AMI conectado.");
-
-    try {
-      await new Promise((resolve) => setTimeout(resolve, 2000));
-      console.log("[queue-restore] recarregando parâmetros das filas...");
-      await amiQueueReloadAll();
-
-      await new Promise((resolve) => setTimeout(resolve, 1000));
-      await restoreQueueMembers();
-
-      console.log("[queue-restore] Restauração concluída.");
-    } catch (err) {
-      console.error("[queue-restore] Erro:", err);
-    } finally {
-      restauracaoFilasEmAndamento = null;
-    }
-  })();
-
-  return restauracaoFilasEmAndamento;
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  if (!isCurrent()) return;
+  await restoreQueueMembers(null, isCurrent);
+  if (isCurrent()) console.log("[queue-restore] Restauração concluída.");
 });
 
 const app = express();

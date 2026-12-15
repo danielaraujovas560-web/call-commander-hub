@@ -1,10 +1,12 @@
 const pool = require("../config/db");
 const { queueAdd, getQueueStatus } = require("../ami");
 
-async function restoreQueueMembers(queueName = null) {
+async function restoreQueueMembers(queueName = null, isCurrent = () => true) {
+  if (!isCurrent()) return;
   console.log("[queue-restore] verificando membros ativos no Asterisk...");
 
   const activeMembers = await getQueueStatus();
+  if (!isCurrent()) return;
 
   console.log("[queue-restore] consultando banco de dados...");
 
@@ -34,6 +36,7 @@ async function restoreQueueMembers(queueName = null) {
     console.log(`[queue-restore] ${agentes.length} membros registrados no banco.`);
 
     for (const agente of agentes) {
+      if (!isCurrent()) return;
       const chaveUnica = `${agente.queue.toLowerCase()}|${agente.interface.toLowerCase()}`;
 
       if (activeMembers.has(chaveUnica)) continue;

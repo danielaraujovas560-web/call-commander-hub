@@ -34,34 +34,21 @@ if (!AMI_USER || !AMI_PASSWORD) {
 }
 
 const ami = new AsteriskManager(Number(AMI_PORT), AMI_HOST, AMI_USER, AMI_PASSWORD, true);
-ami.keepConnected(); // reconecta sozinho se a conexão cair
 const dispatcher=require('./utils/ami-dispatcher').createDispatcher(ami,err=>console.error('[AMI EVENT] Erro no listener:',err));
 
-let _amiConnected = false;
-let _onConnect = null;
-ami.on("connect", async () => {
-  _amiConnected = true;
-  console.log("[ami] conectado");
-  if (_onConnect) {
-    Promise.resolve()
-      .then(() => _onConnect())
-      .catch((err) => {
-        console.error("[ami] erro no callback de conexão:", err.message || err);
-      });
-  }
+const lifecycle = require("./utils/ami-lifecycle").createAmiLifecycle(ami, {
+  onConnect: () => console.log("[ami] conectado"),
+  onError: error => console.error("[ami] erro:", error.message || error),
 });
-ami.on("error", (err) => {
-  _amiConnected = false;
-  console.error("[ami] erro:", err.message || err);
-});
+
+ami.keepConnected(); // reconecta sozinho se a conexão cair
 
 function onAmiConnect(callback) {
-  _onConnect = callback;
+  lifecycle.setCallback(callback);
 }
 
-// Indica se a conexão AMI está ativa no momento (usado para health checks).
 function amiReady() {
-  return _amiConnected;
+  return lifecycle.ready();
 }
 
 /**

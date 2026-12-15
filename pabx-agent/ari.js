@@ -21,7 +21,7 @@ async function notificarClientePronto(ariClient, reconectado) {
   try {
     await onClientReady(ariClient, { reconectado });
   } catch (err) {
-    logger.error("[ARI] erro no callback de inicialização/reconciliação:", err);
+    logger.error("[ARI] erro no callback de inicialização/reconciliação.");
   }
 }
 
@@ -33,69 +33,73 @@ async function connectARI() {
 
   connecting = (async () => {
     while (!client) {
+      let retire;
       try {
         logger.debug("[ARI] conectando...");
-
-        const novoClient = await ari.connect(ARI_URL, ARI_USER, ARI_PASSWORD);
-
-        registrarEventosARI(novoClient);
-
-        // O evento WebSocketConnected também é emitido quando o socket
-        // recupera a conexão sem trocar o objeto Client.
-        let socketSeen=false;
-        novoClient.on("WebSocketConnected", () => {
-          if (client && client !== novoClient) return;
+        const candidate = await ari.connect(ARI_URL, ARI_USER, ARI_PASSWORD);
+        let retired = false;
+        let recovering = false;
+        retire = () => {
+          if (retired) return;
+          retired = true;
+          candidate.removeListener("WebSocketConnected", connected);
+          candidate.removeListener("WebSocketReconnecting", reconnecting);
+          candidate.removeListener("WebSocketMaxRetries", exhausted);
+          try { candidate.stop?.(); }
+          catch { logger.warn("[ARI] falha ao encerrar cliente anterior."); }
+        };
+        function connected() {
+          if (retired) return;
           websocketStatus = "online";
-          if(!socketSeen){socketSeen=true;return;}
+          const shouldReconcile = recovering && client === candidate;
+          recovering = false;
+          if (!shouldReconcile) return;
           logger.info("[ARI] WebSocket reconectado; reconciliando estado dos ramais...");
-          notificarClientePronto(novoClient, true);
-        });
-
-        novoClient.on("WebSocketReconnecting", (err) => {
-          if (!client || client === novoClient) websocketStatus = "unavailable";
-          logger.warn(
-            "[ARI] WebSocket desconectado; tentando reconectar:",
-            err?.message || err || "sem detalhes",
-          );
-        });
-
-        novoClient.on("WebSocketMaxRetries", (err) => {
-          if (client !== novoClient || replacementScheduled) return;
-
-          replacementScheduled = true;
-          logger.error(
-            "[ARI] limite de reconexões do WebSocket atingido; será criado um novo cliente:",
-            err?.message || err || "sem detalhes",
-          );
+          void notificarClientePronto(candidate, true);
+        }
+        function reconnecting() {
+          if (retired) return;
+          recovering = true;
           websocketStatus = "unavailable";
+          logger.warn("[ARI] WebSocket desconectado; tentando reconectar.");
+        }
+        function exhausted() {
+          const wasActive = client === candidate;
+          retire();
+          websocketStatus = "unavailable";
+          if (!wasActive || replacementScheduled) return;
           client = null;
-
+          replacementScheduled = true;
+          logger.warn("[ARI] limite de reconexões atingido; substituindo o cliente.");
           setTimeout(async () => {
             replacementScheduled = false;
             try {
+              if (connecting) await connecting;
               await connectARI();
-            } catch (reconnectError) {
-              logger.error(
-                "[ARI] falha ao substituir cliente após esgotar reconexões:",
-                reconnectError,
-              );
             }
+            catch { logger.error("[ARI] falha ao substituir cliente."); }
           }, 5000);
-        });
+        }
 
-        // Este monitor observa o Asterisk inteiro, não apenas canais que entram no Stasis.
-        // Sem subscribeAll=true, os eventos de chamadas/ramais de outros contextos não chegam.
+        registrarEventosARI(candidate);
+        candidate.on("WebSocketConnected", connected);
+        candidate.on("WebSocketReconnecting", reconnecting);
+        candidate.on("WebSocketMaxRetries", exhausted);
         websocketStatus = "unknown";
-        await Promise.resolve(novoClient.start(ARI_APP_NAME, true));
-
-        client = novoClient;
+        // Observe events from all Asterisk contexts.
+        await candidate.start(ARI_APP_NAME, true);
+        if (retired) throw Error("Cliente ARI encerrado durante inicialização");
+        client = candidate;
+        if (!recovering) websocketStatus = "online";
         logger.info("[ARI] conectado ao Asterisk");
-        logger.debug("[ARI] WebSocket de eventos solicitado");
-        await notificarClientePronto(client, false);
-
+        await notificarClientePronto(candidate, false);
+        // The replacement timer owns the next connection if the socket expired
+        // while application initialization was still awaiting MariaDB.
         return client;
-      } catch (err) {
-        logger.error("[ARI] falha ao conectar; nova tentativa em 5 segundos:", err);
+      } catch {
+        retire?.();
+        websocketStatus = "unavailable";
+        logger.error("[ARI] falha ao conectar; nova tentativa em 5 segundos.");
         await delay(5000);
       }
     }
