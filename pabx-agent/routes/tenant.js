@@ -8,7 +8,7 @@ const { requireAdmin } = require("../middleware/admin"); // Importante importar 
 
 router.get("/tenant/resolve", async (req, res) => {
   try {
-    const override = req.query.tenant_id != null ? Number(req.query.tenant_id) : undefined;
+    const override = req.query.tenant_id;
     const tenantId = await resolveTenantId(req.userId, req.role, override);
     res.json({ tenant_id: tenantId });
   } catch (e) {
