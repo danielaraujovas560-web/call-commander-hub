@@ -54,9 +54,13 @@ export function useJsSipPhone(creds: SipCreds | null) {
       originalOnDisconnect?.apply(socket, args);
     };
 
+    // Keep each UA distinct while exposing the authenticated extension in Contact.
+    // The contact host is also used in Via. The socket URL above still controls WSS.
+    const contactHost = `${crypto.randomUUID()}.invalid`;
     const ua = new JsSIP.UA({
       sockets: [socket],
       uri: `sip:${creds.sip_username}@${creds.sip_domain}`,
+      contact_uri: `sip:${encodeURIComponent(creds.sip_username)}@${contactHost};transport=ws`,
       password: creds.sip_password,
       register: true,
       session_timers: false,
