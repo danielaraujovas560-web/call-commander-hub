@@ -32,8 +32,8 @@ function exportTitle(item: AuditItem) {
   const groups = new Map([["all", "Todas as métricas"], ["host", "Infraestrutura"],
    ["telephony", "Telefonia e RTP"], ["database", "MariaDB"]]);
   const label = groups.get(group);
-  if (!label || !["csv", "xlsx"].includes(format) || !/^(5|10|15)min$/.test(window)) return "Exportação de métricas";
-  return `Exportação ${format === "csv" ? "CSV" : "Excel"} · ${label} · ${window.replace("min"," min")}`;
+  if (!label || !["csv", "xlsx"].includes(format) || !/^(5|10|15|30|60)min$/.test(window)) return "Exportação de métricas";
+  return `Exportação ${format === "csv" ? "CSV" : "Excel"} · ${label} · ${window === "60min" ? "1 hora" : window.replace("min"," min")}`;
  }
  if (item.action !== "audit.export" && item.action !== "cdr.export") return null;
  const [type, format] = (item.resource_id ?? "").split(".");

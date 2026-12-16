@@ -1,7 +1,7 @@
 const { csvCell } = require("../audit-export");
 
-const MAX_SAMPLES = 60;
-const RETENTION_MS = 15 * 60 * 1000;
+const MAX_SAMPLES = 240;
+const RETENTION_MS = 60 * 60 * 1000;
 const columns = [
   { key: "cpu", group: "host", label: "CPU (%)", value: s => s.system.cpuPercent },
   { key: "ram", group: "host", label: "RAM em uso (%)", value: s => usage(s.infrastructure?.memory?.available ?? s.system.memoryFreeBytes, s.system.memoryTotalBytes) },
@@ -58,7 +58,7 @@ function createMetricHistory() {
 
 function parseFilters({ format, group, minutes }) {
   if (!["csv", "xlsx"].includes(format) || !["all", "host", "telephony", "database"].includes(group) ||
-      !["5", "10", "15"].includes(minutes))
+      !["5", "10", "15", "30", "60"].includes(minutes))
     throw Object.assign(Error("Escolha um formato, grupo e período válidos."), { status: 400 });
   return { format, group, minutes: Number(minutes) };
 }

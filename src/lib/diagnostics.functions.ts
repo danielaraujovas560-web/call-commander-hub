@@ -54,7 +54,7 @@ export const simulateDiagnosticAlerts=createServerFn({method:"GET"}).middleware(
 export type MetricsExportFilters = {
   format: "csv" | "xlsx";
   group: "all" | "host" | "telephony" | "database";
-  minutes: "5" | "10" | "15";
+  minutes: "5" | "10" | "15" | "30" | "60";
 };
 
 export const exportDiagnosticMetrics = createServerFn({ method: "GET" })

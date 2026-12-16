@@ -59,6 +59,8 @@ export function DiagnosticMetricsExport() {
               <option value="5">Últimos 5 minutos</option>
               <option value="10">Últimos 10 minutos</option>
               <option value="15">Últimos 15 minutos</option>
+              <option value="30">Últimos 30 minutos</option>
+              <option value="60">Última hora</option>
             </select>
           </label>
           <label className="space-y-1 text-sm">
