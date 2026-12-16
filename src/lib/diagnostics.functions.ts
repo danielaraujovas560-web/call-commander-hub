@@ -50,3 +50,20 @@ export const getDiagnosticSimulation = createServerFn({method:"GET"})
 export const acknowledgeDiagnosticAlert=createServerFn({method:"POST"}).middleware([requireAuth]).validator((data:{id:number})=>{if(!Number.isSafeInteger(data.id)||data.id<=0)throw Error("ID inválido");return data;}).handler(async({context,data})=>{if(context.role!=="admin")throw Error("Forbidden: admin required");return authenticatedAgentFetch<{ok:boolean;persistence:string}>(context,"/admin/diagnostics/alerts/"+data.id+"/ack",{method:"POST"});});
 
 export const simulateDiagnosticAlerts=createServerFn({method:"GET"}).middleware([requireAuth]).handler(async({context})=>{if(context.role!=="admin")throw Error("Forbidden");return authenticatedAgentFetch<{simulated:boolean;steps:Array<{label:string;active:Incident[];history:Incident[]}>}>(context,"/admin/diagnostics/alert-simulation");});
+
+export type MetricsExportFilters = {
+  format: "csv" | "xlsx";
+  group: "all" | "host" | "telephony" | "database";
+  minutes: "5" | "10" | "15";
+};
+
+export const exportDiagnosticMetrics = createServerFn({ method: "GET" })
+  .middleware([requireAuth])
+  .validator((data: MetricsExportFilters) => data)
+  .handler(({ context, data }) => {
+    if (context.role !== "admin") throw new Error("Acesso restrito a administradores.");
+    const query = new URLSearchParams({ format: data.format, group: data.group, minutes: data.minutes });
+    return authenticatedAgentFetch<{ filename: string; content: string; count: number }>(
+      context, "/admin/diagnostics/metrics-export?" + query,
+    );
+  });

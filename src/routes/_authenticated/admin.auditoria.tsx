@@ -27,6 +27,14 @@ const reportNames = new Map([
  ["pesquisa", "Satisfação"], ["cidades-entrada", "DDD de entrada"], ["cidades-saida", "DDD de saída"],
 ]);
 function exportTitle(item: AuditItem) {
+ if (item.action === "diagnostics.export") {
+  const [group, format, window] = (item.resource_id ?? "").split(".");
+  const groups = new Map([["all", "Todas as métricas"], ["host", "Infraestrutura"],
+   ["telephony", "Telefonia e RTP"], ["database", "MariaDB"]]);
+  const label = groups.get(group);
+  if (!label || !["csv", "xlsx"].includes(format) || !/^(5|10|15)min$/.test(window)) return "Exportação de métricas";
+  return `Exportação ${format === "csv" ? "CSV" : "Excel"} · ${label} · ${window.replace("min"," min")}`;
+ }
  if (item.action !== "audit.export" && item.action !== "cdr.export") return null;
  const [type, format] = (item.resource_id ?? "").split(".");
  const report = reportNames.get(type);

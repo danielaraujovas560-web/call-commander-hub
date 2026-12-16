@@ -15,6 +15,7 @@ const {collectInfrastructure}=require("./infrastructure");
 const collectDatabase = require("./database").createCollector(pool,amiCommand);
 const TTL = 15000;
 const history = [];
+const metricHistory = require("./metrics-export").createMetricHistory();
 let cached = null;
 let pending = null;
 let dbPending = null;
@@ -91,6 +92,7 @@ async function getSnapshot() {
     history.push({at,ami:value.amiLatencyMs,ari:value.ari.latencyMs,db:value.database.latencyMs});
     while(history.length>60 || history[0].at<at-900000) history.shift();
     value.history=history.slice();
+    metricHistory.record(value);
     cached = { at, value };
     return value;
   }).finally(() => { pending = null; });
@@ -104,4 +106,4 @@ async function getPage(query){
 const notificationService=require("./notification-service").createService({onMonitorChange:enabled=>{if(enabled)alertMonitor.start();else alertMonitor.stop();}});
 const alertPolicy = require("./alert-policy").createPolicyRepository(pool);
 const alertMonitor=require("./alerts").createMonitor(getSnapshot,{loadPolicy:alertPolicy.load,notifier:{publish:events=>notificationService.enqueue(events),snapshot:()=>notificationService.snapshot()},storeFactory:()=>{const {openStore,defaultPath}=require("./alert-store");return openStore(defaultPath());}});
-module.exports = { getSnapshot,getPage,alertMonitor,notificationService,alertPolicy };
+module.exports = { getSnapshot,getPage,alertMonitor,notificationService,alertPolicy,metricHistory };

@@ -1,3 +1,4 @@
+import { DiagnosticMetricsExport } from "@/components/diagnostic-metrics-export";
 import { DiagnosticAlertPolicy } from "@/components/diagnostic-alert-policy";
 import { DiagnosticChart } from "@/components/diagnostic-chart";
 import { Select, SelectTrigger, SelectContent, SelectItem, SelectValue } from "@/components/ui/select";
@@ -198,6 +199,7 @@ function DiagnosticsPage() {
         </div>
         {sampleAlerts.length>0&&<Card className="border-amber-500/40 shadow-sm"><CardContent className="space-y-2 p-4"><p className="text-sm font-medium text-amber-600">Alertas da amostra · {sampleAlerts.length}</p>{sampleAlerts.map(message=><p key={message} className="text-sm">{message}</p>)}<p className="text-xs text-muted-foreground">Alertas pontuais, não incidentes confirmados.</p></CardContent></Card>}
         <LatencyHistory history={d.history}/>
+        <DiagnosticMetricsExport />
       </TabsContent>
       <TabsContent value="incidents" className="mt-4 space-y-4">{d.alerts?<AlertsPanel data={d.alerts} stale={stale} refresh={()=>{void query.refetch();}}/>:<p className="text-sm text-muted-foreground">Monitoramento de incidentes indisponível.</p>}<Card className="shadow-sm"><CardHeader className="p-4"><CardTitle className="text-base">Alertas da amostra</CardTitle></CardHeader><CardContent className="space-y-2 p-4 pt-0">{sampleAlerts.length?sampleAlerts.map(message=><p key={message} className="text-sm text-amber-600">{message}</p>):<p className="text-sm text-muted-foreground">Nenhum alerta pontual nesta amostra.</p>}<p className="text-xs text-muted-foreground">Ausência de alertas não confirma qualidade completa.</p></CardContent></Card><DiagnosticAlertPolicy /></TabsContent>
       <TabsContent value="telephony" className="mt-4 space-y-4"><MediaQuality media={d.media} {...{page,setPage,search,setSearch,type,setType,quality,setQuality}}/><TrunkMonitorPanel trunks={d.trunks} stale={stale}/></TabsContent>

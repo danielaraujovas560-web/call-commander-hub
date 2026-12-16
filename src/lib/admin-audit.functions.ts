@@ -3,6 +3,7 @@ import {requireAuth} from "@/lib/auth/require-auth";
 import {authenticatedAgentFetch} from "@/lib/agent.server";
 export const auditLabels:Record<string,string>={
   "auth.login": "Login no painel",
+  "diagnostics.export": "Exportação de métricas",
   "diagnostics.thresholds": "Limites de alertas",
   "audit.export": "Exportação de auditoria",
   "cdr.export": "Exportação de relatório",

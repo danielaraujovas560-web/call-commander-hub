@@ -35,6 +35,39 @@ router.get("/admin/diagnostics/alert-simulation",(req,res,next)=>{if(req.authTyp
 
 const admin=(req,res,next)=>{if(req.authType!=="user"||!req.userId)return res.status(403).json({error:"Acesso negado."});next();};
 const manager=()=>require("../services/diagnostics");
+let metricExportsInProgress = 0;
+router.get("/admin/diagnostics/metrics-export", admin, requireAdmin, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const { parseFilters, buildFile } = require("../services/diagnostics/metrics-export");
+  let filters;
+  try { filters = parseFilters(req.query); }
+  catch (error) { return res.status(400).json({ error: error.message }); }
+
+  const resourceId = `${filters.group}.${filters.format}.${filters.minutes}min`;
+  res.locals.adminAudit = { resourceId };
+  if (metricExportsInProgress >= 2)
+    return res.status(429).json({ error: "Já há duas exportações em andamento. Tente novamente." });
+
+  metricExportsInProgress++;
+  try {
+    const diagnostics = manager();
+    await diagnostics.getSnapshot();
+    const now = Date.now();
+    const file = await buildFile(diagnostics.metricHistory.select(filters, now), filters.format, now);
+    const audit = require("../services/admin-audit-instance");
+    const { origin } = require("../services/audit-origin");
+    if (!await audit.record({
+      ...origin(req), action: "diagnostics.export", actorId: req.userId, actorRole: req.role,
+      resourceId, status: 200, confirmed: true,
+    })) return res.status(503).json({ error: "Não foi possível registrar a exportação." });
+    res.locals.adminAudit.auditCommitted = true;
+    res.json(file);
+  } catch {
+    res.status(503).json({ error: "Não foi possível exportar as métricas." });
+  } finally {
+    metricExportsInProgress--;
+  }
+});
 const { metrics: alertMetrics, defaults: defaultAlertPolicy, auditProjection } = require("../services/diagnostics/alert-policy");
 router.get("/admin/diagnostics/alert-policy", admin, requireAdmin, async (_req, res) => {
   res.set("Cache-Control", "no-store");
