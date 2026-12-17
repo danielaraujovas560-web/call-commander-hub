@@ -59,12 +59,13 @@ async function cadastroSala(tenantId, sala) {
   );
   return rows[0] || null;
 }
-async function estadoCompleto(s, tenantId) {
-  const cadastro = await cadastroSala(tenantId, s.sala);
-  const [ramais] = await db.execute(
-    "SELECT endpoint_id, ramal, nome FROM ramais WHERE tenant_id=?",
-    [tenantId],
-  );
+async function estadoCompleto(s, tenantId, cadastro) {
+  cadastro ??= await cadastroSala(tenantId, s.sala);
+  const endpoints = [...new Set(s.participantes.map(x => logico(canalEndpoint(x.canal))).filter(Boolean))];
+  const [ramais] = endpoints.length ? await db.execute(
+    `SELECT endpoint_id, ramal, nome FROM ramais WHERE tenant_id=? AND endpoint_id IN (${endpoints.map(() => "?").join(",")})`,
+    [tenantId, ...endpoints],
+  ) : [[]];
   const mapa = new Map(ramais.map((x) => [String(x.endpoint_id), x]));
   return {
     ...s,
@@ -130,6 +131,30 @@ router.get("/conferencias-softphone/estado", async (req, res) => {
   } catch (e) {
     console.error("[CONF SOFT][ESTADO]", e);
     return res.status(500).json({ error: "Falha ao consultar conferência" });
+  }
+});
+
+router.get("/conferencias-softphone/salas/:id/participantes", async (req, res) => {
+  const p = autorizado(req, res);
+  if (!p) return;
+  const id = numero(req.params.id);
+  if (!id) return res.status(400).json({ error: "Conferência inválida" });
+  const chaveSala = `cc-t${p.tenantId}-i${id}`;
+  try {
+    const cadastro = await cadastroSala(p.tenantId, chaveSala);
+    if (Number(cadastro?.ativo) !== 1)
+      return res.status(404).json({ error: "Conferência não disponível" });
+    if (!amiReady())
+      return res.status(503).json({ error: "Monitor de conferências indisponível" });
+    const sala = buscarSala(p.tenantId, chaveSala);
+    if (!sala) return res.json({ participantes: [] });
+    const { participantes } = await estadoCompleto(sala, p.tenantId, cadastro);
+    return res.json({
+      participantes: participantes.map(({ nome, ramal }) => ({ nome, ramal })),
+    });
+  } catch (error) {
+    console.error("[CONF SOFT][PREVIA]", error);
+    return res.status(500).json({ error: "Falha ao carregar participantes" });
   }
 });
 
@@ -227,6 +252,7 @@ router.post("/conferencias-softphone/convidar", async (req, res) => {
       __CC_MAX: String(conf.max_participantes),
       __CC_GRAVAR: Number(conf.gravar) ? "yes" : "no",
       __CC_INTERVALO: String(conf.mixing_interval),
+      __CONFERENCIA_VIDEO: Number(conf.permitir_video) === 1 ? "yes" : "no",
       __CC_PARTICIPANTE: base,
       __TENANT_ID: String(p.tenantId),
     };

@@ -61,6 +61,7 @@ async function convidarRamal({ tenantId, conferencia, endpoint }) {
       CONFERENCIA_MAX: String(limite),
       CONFERENCIA_GRAVAR: Number(conferencia.gravar) === 1 ? "yes" : "no",
       CONFERENCIA_INTERVALO: String(intervalo),
+      CONFERENCIA_VIDEO: Number(conferencia.permitir_video) === 1 ? "yes" : "no",
     },
   });
 
