@@ -242,6 +242,7 @@ async function realizarConversao(sessao) {
     const identificacao = String(campo(sessao.infoOrigem, "CallerIDNum") || "")
       .replace(/\D/g, "")
       .slice(0, 20);
+    const iniciouOriginate = Date.now();
     const resposta = await amiAction({
       action: "Originate",
       actionid: actionId,
@@ -265,6 +266,7 @@ async function realizarConversao(sessao) {
       },
     });
     assertAmiOk(resposta, "Originate");
+    console.info("[CONF TEMP][ORIGINATE]", { actionId, ms: Date.now() - iniciouOriginate });
     canalConvidado = await espera.promise;
     await salvarEstado(id, tenantId, "CONVIDADO_CONECTADO");
 

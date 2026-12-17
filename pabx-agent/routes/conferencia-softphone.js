@@ -54,7 +54,7 @@ async function cadastroSala(tenantId, sala) {
   if (!m || Number(m[1]) !== tenantId) return null;
   const tipo = m[2] === "i" ? "INTERNA" : "CHAMADA";
   const [rows] = await db.execute(
-    "SELECT id, nome, ramal, tipo, ativo, max_participantes, gravar, mixing_interval FROM conferencias WHERE tenant_id=? AND id=? AND tipo=? LIMIT 1",
+    "SELECT id, nome, ramal, tipo, ativo, max_participantes, gravar, mixing_interval, permitir_video FROM conferencias WHERE tenant_id=? AND id=? AND tipo=? LIMIT 1",
     [tenantId, Number(m[3]), tipo],
   );
   return rows[0] || null;
@@ -70,6 +70,7 @@ async function estadoCompleto(s, tenantId) {
     ...s,
     nome: cadastro?.nome || (s.tipo === "CHAMADA" ? "Conferência temporária" : "Conferência"),
     ramal: cadastro?.ramal == null ? null : String(cadastro.ramal),
+    permitirVideo: Number(cadastro?.permitir_video) === 1,
     participantes: s.participantes.map((x) => {
       const endpoint = logico(canalEndpoint(x.canal));
       const r = mapa.get(endpoint);
@@ -157,6 +158,7 @@ router.post("/conferencias-softphone/mute", async (req, res) => {
 });
 
 router.post("/conferencias-softphone/convidar", async (req, res) => {
+  const recebidoEm = Date.now();
   const p = autorizado(req, res);
   if (!p) return;
   const { sala, ramal } = req.body || {};
@@ -247,6 +249,7 @@ router.post("/conferencias-softphone/convidar", async (req, res) => {
     });
 
     acaoOk(resposta, "Originate");
+    console.info("[CONF SOFT][ENVIO]", { tipo: "sala ativa", actionId, ms: Date.now() - recebidoEm });
 
     return res.status(202).json({
       ok: true,
@@ -289,6 +292,7 @@ function listarCanais(timeout = 6000) {
   });
 }
 router.post("/conferencias-softphone/temporaria", async (req, res) => {
+  const recebidoEm = Date.now();
   const p = autorizado(req, res);
   if (!p) return;
   const ramal = String(req.body?.ramal || "");
@@ -319,6 +323,9 @@ router.post("/conferencias-softphone/temporaria", async (req, res) => {
       tenantId: p.tenantId,
       canalOrigem: String(campo(origem[0], "Channel")),
       endpointConvidado: alvoBase,
+    });
+    console.info("[CONF SOFT][ENVIO]", {
+      tipo: "temporária", actionId: retorno.actionId, ms: Date.now() - recebidoEm,
     });
     return res.status(202).json({ ok: true, ...retorno });
   } catch (e) {
