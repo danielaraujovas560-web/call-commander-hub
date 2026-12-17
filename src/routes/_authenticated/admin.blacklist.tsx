@@ -32,6 +32,9 @@ export const Route = createFileRoute("/_authenticated/admin/blacklist")({
   component: BlacklistPage,
 });
 
+const date = new Date();
+const dateNow = date.toLocaleDateString("sv-SE"); 
+
 function BlacklistPage() {
   const { firewall } = Route.useLoaderData();
   const router = useRouter();
@@ -196,6 +199,16 @@ function BlacklistPage() {
 
             <CardTitle className="text-2xl">
               {blacklist.filter((item) => item.origem === "AUTO").length}
+            </CardTitle>
+          </CardHeader>
+        </Card>
+
+        <Card className="shadow-sm">
+          <CardHeader className="pb-2 space-y-1.5 p-4">
+            <CardDescription>Bloqueios diários</CardDescription>
+
+            <CardTitle className="text-2xl">
+              {blacklist.filter((item) => item.created_at.split(" ")[0] === `${dateNow}`).length}
             </CardTitle>
           </CardHeader>
         </Card>
