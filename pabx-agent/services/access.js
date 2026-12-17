@@ -38,7 +38,8 @@ function softphoneRoute(method, path) {
   const route = path.replace(/\/$/, "");
   switch (method) {
     case "GET": return ["/ws/ramais/token", "/ws/ramais-info", "/ramais-agenda",
-      "/conferencias-agenda", "/conferencias-softphone/estado"].includes(route);
+      "/conferencias-agenda", "/conferencias-softphone/estado"].includes(route) ||
+      /^\/conferencias-softphone\/salas\/[1-9][0-9]*\/participantes$/.test(route);
     case "POST": return /^\/conferencias-softphone\/(mute|convidar|temporaria)$/.test(route);
     case "PUT": return route === "/api/mobile-push/devices";
     case "DELETE": return /^\/api\/mobile-push\/devices\/[^/]+$/.test(route);

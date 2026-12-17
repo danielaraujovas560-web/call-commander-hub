@@ -72,6 +72,10 @@ test("HTTP identities are typed, expiring and constrained to the correct route f
     {...ramal,role:"admin"},{...ramal,sub:"other"},{...ramal,tenant_id:0}]) assert.equal(identity(p),null);
   assert.equal(softphoneRoute("GET","/conferencias-agenda"),true);
   assert.equal(softphoneRoute("POST","/conferencias-softphone/convidar"),true);
+  assert.equal(softphoneRoute("GET","/conferencias-softphone/salas/6/participantes"),true);
+  assert.equal(softphoneRoute("POST","/conferencias-softphone/salas/6/participantes"),false);
+  assert.equal(softphoneRoute("GET","/conferencias-softphone/salas/0/participantes"),false);
+  assert.equal(softphoneRoute("GET","/conferencias-softphone/salas/6/participantes/extra"),false);
   assert.equal(softphoneRoute("GET","/clientes"),false);
   assert.equal(softphoneRoute("POST","/ramais"),false);
 });
