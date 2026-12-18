@@ -65,11 +65,11 @@ const adminNav: NavItem[] = [
   { to: "/admin/blacklist", label: "Blacklist", icon: ShieldBan },
   { to: "/admin/whitelist", label: "Whitelist", icon: ShieldCheck },
   { to: "/admin/usuarios", label: "Usuários", icon: UsersRound },
+  { to: "/admin/siptrace", label: "SIP Trace", icon: Activity },
+  { to: "/admin/diagnosticos", label: "Diagnóstico", icon: Activity },
+  { to: "/admin/auditoria", label: "Auditoria", icon: ClipboardList },
   { to: "/admin/configuracoes", label: "Configurações", icon: Settings },
   { to: "/admin/servidor", label: "Servidor", icon: Server },
-  { to: "/admin/diagnosticos", label: "Diagnóstico", icon: Activity },
-  { to: "/admin/siptrace", label: "SIP Trace", icon: Activity },
-  { to: "/admin/auditoria", label: "Auditoria", icon: ClipboardList },
 ];
 
 export function AppShell({ children }: { children: ReactNode }) {
