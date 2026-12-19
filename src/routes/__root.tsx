@@ -7,7 +7,7 @@ import {
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
-import { useEffect, type ReactNode } from "react";
+import type { ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { Toaster } from "@/components/ui/sonner";
@@ -93,20 +93,19 @@ function RootShell({ children }: { children: ReactNode }) {
 
 function RootComponent() {
   const { queryClient } = Route.useRouteContext();
-  const router = useRouter();
 
   return (
     <QueryClientProvider client={queryClient}>
       <Outlet />
       <Toaster richColors position="top-right" />
-      <a
-        href="https://www.youtube.com/watch?v=dQw4w9WgXcQ"
+      <Link
+        to="/copyright"
         target="_blank"
         rel="noopener noreferrer"
         className="fixed bottom-4 right-4 text-xs text-muted-foreground hover:underline"
       >
         © {new Date().getFullYear()} Daniel Araujo
-      </a>
+      </Link>
     </QueryClientProvider>
   );
 }
