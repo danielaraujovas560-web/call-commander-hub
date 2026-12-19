@@ -1,43 +1,75 @@
-# Etapa 3 — Nomes e mute real pelo ConfBridge
+# Call Commander Hub
 
-## O que muda
+Painel web do PABX Virtual para administrar e monitorar uma operação de telefonia Asterisk. O painel separa os acessos de administração e de clientes e usa o `pabx-agent` para consultar dados e executar operações no PABX.
 
-- Mostra o **nome cadastrado** da sala e seu **ramal de discagem**, em vez do nome técnico `cc-t1-i1`.
-- Para salas temporárias sem ramal, mostra `Conferência temporária #ID`.
-- Substitui o ícone estático de microfone no **painel** por botão que executa **AMI ConfbridgeMute/ConfbridgeUnmute** no canal escolhido. O evento AMI atualiza o indicador em tempo real.
-- Usa nomes dos ramais cadastrados no banco para substituir `<unknown>` quando houver correspondência.
-- Não mexe no mute local do Softphone, que é uma integração separada.
+## Funcionalidades
 
-## Instalação
+- Gestão por cliente de ramais, troncos, filas e agentes, URAs, áudios, roteamento e regras de horário.
+- Webphone integrado com JsSIP e WebRTC, além de APIs de autenticação, agenda e conferências para o Softphone.
+- Conferências com monitoramento de participantes, convites e controle de microfone no ConfBridge. O Softphone pode consultar quem está em uma sala interna ativa antes de entrar.
+- Relatórios de chamadas com exportação de CDR geral e por fila, conforme os módulos habilitados para o cliente.
+- Auditoria de operações, diagnóstico de telefonia, SIP Trace e exportação de métricas.
 
-Na raiz de `~/call-commander-hub-dev`, **copie os arquivos do ZIP respeitando as pastas**, sobrescrevendo `src/components/monitoramento-conferencias.tsx`.
+## Arquitetura
 
-Execute:
+| Componente | Responsabilidade |
+| --- | --- |
+| Painel web | React, TypeScript e TanStack Start. O Nitro gera o servidor Node.js a partir do build do Vite. |
+| `pabx-agent/` | API Express que integra o painel ao MariaDB e ao Asterisk por AMI e ARI. Também atende rotas e WebSockets do Softphone. |
+| MariaDB | Dados de telefonia, cadastros, vínculos de acesso e auditoria usados pelo agente. |
+| Asterisk e Core | Serviços da instalação do PABX. O Asterisk executa as chamadas, e o Core atende fluxos de telefonia via FastAGI. |
+| Nginx | Entrada HTTPS e WSS para o painel e para as rotas públicas necessárias ao Softphone. |
+
+O servidor do painel assina as requisições ao agente com HMAC. O agente valida as sessões JWT e aplica as regras de acesso ao tenant. As rotas diretas do Softphone seguem o escopo da sessão de ramal.
+
+## Desenvolvimento
+
+Use Node.js 22.13 ou superior na linha 22, ou Node.js 24, com suporte a `node:sqlite`. Use Bun para instalar as dependências do painel e npm para as do agente. Os fluxos de telefonia precisam de um ambiente DEV com MariaDB preparado, Asterisk e as credenciais correspondentes.
+
+Na raiz do repositório:
 
 ```bash
-python3 aplicar-etapa3.py
-cd pabx-agent
-node --check server.js
-node --check routes/confbridge-controle.js
-sudo systemctl restart pabx-agent-dev
+bun install --frozen-lockfile
+npm --prefix pabx-agent ci
+cp -n .env.example .env
+cp -n pabx-agent/.env.example pabx-agent/.env
 ```
 
-No frontend, execute seu build/start habitual. Se quiser confirmar tipagem: `npx tsc --noEmit` (o repositório pode ter problemas de tipagem preexistentes).
+Configure o endereço do agente DEV em `PABX_AGENT_URL` no painel e ajuste a porta correspondente no agente. `JWT_SECRET` e `PABX_AGENT_SECRET` devem coincidir entre os dois processos dentro do mesmo ambiente. Preencha as configurações de MariaDB, AMI, ARI e WSS no [exemplo do agente](pabx-agent/.env.example). Mantenha os segredos nos arquivos locais ou no ambiente dos serviços.
 
-**Atenção:** o `aplicar-etapa3.py` só acrescenta `app.use(require("./routes/confbridge-controle"))` depois de `app.use(conferencias)`, já dentro do trecho com JWT e resolução de tenant. Faz backup `server.js.bak-etapa3`.
+Com a configuração DEV pronta, execute em terminais separados:
 
-## Testes
+```bash
+cd pabx-agent
+npm start
+```
 
-1. Abra Dashboard Conferências com uma sala ativa; confirme que mostra nome cadastrado e `Ramal XXXX`.
-2. Confirme que, para participante registrado, aparece o nome do cadastro de ramais quando existir.
-3. Clique no microfone de um participante. Um `ConfbridgeMute` deve ser enviado pelo backend, e o ícone mudará quando o AMI enviar `ConfbridgeMute`.
-4. Clique novamente e confira `ConfbridgeUnmute`.
-5. Teste com um segundo tenant: não deve conseguir controlar um canal de outra sala/tenant.
+```bash
+bun run start
+```
 
-## Notas de segurança e limites
+O comando do painel serve a aplicação em `http://127.0.0.1:8082`. O arquivo de exemplo do agente usa a porta `8787`. Neste projeto, o DEV usa a porta `8788`.
 
-- A API aceita apenas sessão de usuário do painel (`authType = user`), **não** JWT de ramal. O backend resolve tenant via middleware; a sala é **reconstruída no servidor**, nunca aceita como nome livre do navegador.
-- Antes do comando AMI, verifica o ID/tipo no banco e a participação exata do canal no monitor.
-- O retorno OK representa o aceite da ação AMI, não a confirmação do estado. O evento AMI é a confirmação visual.
-- O acesso é concedido a usuários do painel com acesso ao tenant; caso queira permissão específica por perfil para mute, adicione essa checagem antes da action.
-- Se sua versão do `confbridgeMonitor.service.js` não estiver sincronizando canais, o botão retornará 409, sem mutar outra chamada.
+## Build e verificações
+
+Na raiz do repositório:
+
+```bash
+bun run build
+bun run lint
+node --test pabx-agent/services/access.test.js pabx-agent/middleware/hmac.test.js
+```
+
+O build do painel gera `.output/server/index.mjs`, que pode ser iniciado com `node .output/server/index.mjs` no ambiente configurado.
+
+Para homologar mudanças de telefonia no DEV, confira o registro de um ramal de teste, o áudio nos dois sentidos e o fluxo específico da alteração. Em conferências, valide a consulta de participantes, os eventos do monitor e o isolamento entre tenants.
+
+## Fluxo de entrega
+
+Faça as mudanças em uma branch, publique o commit e atualize o checkout DEV com `git pull --ff-only`. Rode as verificações do componente alterado. Quando a mudança exigir recarregar o agente, reinicie apenas o `pabx-agent-dev.service` e confira o estado e os logs. Produção, Asterisk e Core seguem seu próprio processo de mudança.
+
+## Documentação complementar
+
+- [Variáveis do painel](.env.example) e [variáveis do agente](pabx-agent/.env.example)
+- [Notas históricas sobre migração de banco](MIGRAR-PARA-SEU-BANCO.md)
+- [Notas históricas sobre o layout compacto](LEIA-ME.md)
