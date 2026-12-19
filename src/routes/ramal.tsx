@@ -1,5 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useEffect, useMemo } from "react";
+import { useState, useEffect, useMemo, useRef } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 
@@ -18,6 +18,7 @@ import {
 import { useJsSipPhone } from "@/hooks/use-jssip-phone";
 import { useRamalConfbridgeMonitor } from "@/hooks/use-ramal-confbridge-monitor";
 
+import { RamalMeeting } from "@/components/ramal-meeting";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -42,7 +43,6 @@ import {
   Play,
   Users,
   Video,
-  VideoOff,
 } from "lucide-react";
 
 export const Route = createFileRoute("/ramal")({
@@ -149,6 +149,29 @@ function Softphone({
   const [iniciandoConferencia, setIniciandoConferencia] = useState(false);
   const [convidandoRamal, setConvidandoRamal] = useState(false);
   const [erroConferencia, setErroConferencia] = useState("");
+  const [cameraPending, setCameraPending] = useState(false);
+  const [cameraError, setCameraError] = useState("");
+  const cameraBusy = useRef(false);
+
+  async function handleCamera() {
+    if (cameraBusy.current) return;
+    cameraBusy.current = true;
+    setCameraPending(true);
+    setCameraError("");
+    try {
+      const transmitting = await toggleVideo();
+      if (transmitting === false) {
+        setCameraError(
+          "A conexão não aceitou o envio de vídeo. Sua câmera está visível apenas para você.",
+        );
+      }
+    } catch (error) {
+      setCameraError(error instanceof Error ? error.message : "Não foi possível ativar o vídeo.");
+    } finally {
+      cameraBusy.current = false;
+      setCameraPending(false);
+    }
+  }
   const [avisoConferencia, setAvisoConferencia] = useState("");
   useEffect(() => {
     if (!avisoConferencia) return;
@@ -488,6 +511,7 @@ function Softphone({
 
   useEffect(() => {
     if (callState !== "active") {
+      setCameraError("");
       setPainelAcao(null);
       setTransferenciaAssistidaAtiva(false);
       setProcessandoTransferencia(false);
@@ -501,27 +525,6 @@ function Softphone({
       {/* Áudio remoto da chamada */}
       {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
       <audio ref={remoteAudioRef} autoPlay playsInline />
-      <div
-        hidden={callState !== "active" || (!hasRemoteVideo && !isVideoEnabled)}
-        className="fixed bottom-4 right-4 z-40 grid max-w-sm gap-2"
-        aria-label="Vídeo da chamada"
-      >
-        <video
-          ref={remoteVideoRef}
-          autoPlay
-          playsInline
-          muted
-          className="max-h-56 w-full rounded-lg bg-black object-contain"
-        />
-        <video
-          ref={localVideoRef}
-          autoPlay
-          playsInline
-          muted
-          className="max-h-32 w-32 justify-self-end rounded-lg bg-black object-cover"
-        />
-      </div>
-
       {/* Header */}
       <header className="border-b bg-card">
         <div className="mx-auto flex max-w-7xl items-center justify-between px-6 py-4">
@@ -563,6 +566,33 @@ function Softphone({
 
       {/* Conteúdo */}
       <main className="mx-auto max-w-7xl p-6">
+        <RamalMeeting
+          active={callState === "active"}
+          conference={minhaConferencia}
+          title={
+            minhaConferencia
+              ? (conferencias.find(
+                  (sala) =>
+                    sala.id === minhaConferencia.conferenciaId &&
+                    minhaConferencia.tipo === "INTERNA",
+                )?.nome ?? "Conferência")
+              : `Chamada · ${remoteNumber}`
+          }
+          endpoint={endpointId}
+          name={creds.nome || `Ramal ${creds.ramal}`}
+          duration={formatDuration(callDuration)}
+          localVideoRef={localVideoRef}
+          remoteVideoRef={remoteVideoRef}
+          cameraOn={isVideoEnabled}
+          remoteVideo={hasRemoteVideo}
+          cameraPending={cameraPending}
+          cameraError={cameraError}
+          muted={isMuted}
+          onHold={isOnHold}
+          onCamera={() => void handleCamera()}
+          onMute={toggleMute}
+          onLeave={hangup}
+        />
         <div className="grid gap-6 lg:grid-cols-[1fr_420px]">
           {/* ===================================================== */}
           {/* ESQUERDA                                              */}
@@ -883,28 +913,23 @@ function Softphone({
                       )}
                     </div>
 
-                    <Button
-                      type="button"
-                      variant={isVideoEnabled ? "default" : "outline"}
-                      className="h-12 w-full"
-                      onClick={() =>
-                        void toggleVideo().catch((error) => {
-                          setErroConferencia(
-                            error instanceof Error
-                              ? error.message
-                              : "Não foi possível ativar o vídeo.",
-                          );
-                        })
-                      }
-                      disabled={isOnHold}
-                    >
-                      {isVideoEnabled ? (
-                        <VideoOff className="mr-2 h-4 w-4" />
-                      ) : (
+                    {!emConferencia && !hasRemoteVideo && !isVideoEnabled && (
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="h-12 w-full"
+                        onClick={() => void handleCamera()}
+                        disabled={isOnHold || cameraPending}
+                      >
                         <Video className="mr-2 h-4 w-4" />
-                      )}
-                      {isVideoEnabled ? "Desligar câmera" : "Ativar câmera"}
-                    </Button>
+                        {cameraPending ? "Ativando câmera…" : "Ativar câmera"}
+                      </Button>
+                    )}
+                    {!emConferencia && !hasRemoteVideo && !isVideoEnabled && cameraError && (
+                      <p role="alert" className="text-left text-xs text-destructive">
+                        {cameraError}
+                      </p>
+                    )}
 
                     {emConferencia && minhaConferencia ? (
                       <div className="space-y-3 rounded-lg border bg-muted/30 p-4 text-left">

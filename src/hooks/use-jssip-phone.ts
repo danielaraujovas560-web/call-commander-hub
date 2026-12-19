@@ -146,7 +146,14 @@ export function useJsSipPhone(creds: SipCreds | null) {
           } else if (ev.track.kind === "video" && remoteVideoRef.current) {
             remoteVideoRef.current.srcObject = remoteStream;
             remoteVideoRef.current.play().catch(() => {});
-            setHasRemoteVideo(true);
+            const updateRemoteVideo = () => {
+              if (remoteVideoRef.current?.srcObject === remoteStream) {
+                setHasRemoteVideo(!ev.track.muted && ev.track.readyState === "live");
+              }
+            };
+            updateRemoteVideo();
+            ev.track.addEventListener("mute", updateRemoteVideo);
+            ev.track.addEventListener("unmute", updateRemoteVideo);
             ev.track.addEventListener(
               "ended",
               () => {
@@ -188,6 +195,9 @@ export function useJsSipPhone(creds: SipCreds | null) {
 
         sessionRef.current = null;
       }
+
+      localVideoStreamRef.current?.getTracks().forEach((track) => track.stop());
+      localVideoStreamRef.current = null;
 
       try {
         ua.stop();
@@ -278,6 +288,7 @@ export function useJsSipPhone(creds: SipCreds | null) {
       const stream = localVideoStreamRef.current;
       const sender = pc.getSenders().find((item: RTCRtpSender) => item.track?.kind === "video");
       if (sender) await sender.replaceTrack(null);
+      if (sessionRef.current !== session) return;
       stream.getTracks().forEach((item) => item.stop());
       localVideoStreamRef.current = null;
       if (localVideoRef.current) localVideoRef.current.srcObject = null;
@@ -291,9 +302,9 @@ export function useJsSipPhone(creds: SipCreds | null) {
       audio: false,
       video: {
         facingMode: "user",
-        width: { ideal: 640 },
-        height: { ideal: 480 },
-        frameRate: { ideal: 15, max: 24 },
+        width: { ideal: 1280 },
+        height: { ideal: 720 },
+        frameRate: { ideal: 24, max: 30 },
       },
     });
     const track = stream.getVideoTracks()[0];
@@ -301,8 +312,9 @@ export function useJsSipPhone(creds: SipCreds | null) {
       stream.getTracks().forEach((item) => item.stop());
       throw new Error("A chamada foi encerrada antes de ativar a câmera");
     }
+    localVideoStreamRef.current = stream;
     try {
-      const transceiver = pc
+      let transceiver: RTCRtpTransceiver | undefined = pc
         .getTransceivers()
         .find(
           (item: RTCRtpTransceiver) =>
@@ -313,41 +325,68 @@ export function useJsSipPhone(creds: SipCreds | null) {
         if (transceiver.direction === "recvonly" || transceiver.direction === "inactive")
           transceiver.direction = "sendrecv";
       } else {
-        pc.addTransceiver(track, { direction: "sendrecv", streams: [stream] });
+        transceiver = pc.addTransceiver(track, { direction: "sendrecv", streams: [stream] });
       }
-      await new Promise<void>((resolve, reject) => {
-        let finished = false;
-        const done = (error?: Error) => {
-          if (finished) return;
-          finished = true;
-          clearTimeout(timeout);
-          error ? reject(error) : resolve();
-        };
-        const timeout = setTimeout(() => done(new Error("Tempo limite ao negociar vídeo")), 12000);
-        try {
-          const started = session.renegotiate(
-            {
-              rtcOfferConstraints: { offerToReceiveAudio: true, offerToReceiveVideo: true },
-              eventHandlers: {
-                succeeded: () => done(),
-                failed: (event: any) => done(new Error(event?.cause || "Falha ao negociar vídeo")),
-              },
-            },
-            () => done(),
+      if (
+        transceiver?.currentDirection !== "sendrecv" &&
+        transceiver?.currentDirection !== "sendonly"
+      ) {
+        await new Promise<void>((resolve, reject) => {
+          let finished = false;
+          const done = (error?: Error) => {
+            if (finished) return;
+            finished = true;
+            clearTimeout(timeout);
+            if (error) reject(error);
+            else resolve();
+          };
+          const timeout = setTimeout(
+            () => done(new Error("Tempo limite ao negociar vídeo")),
+            12000,
           );
-          if (started === false) done(new Error("Não foi possível iniciar a negociação de vídeo"));
-        } catch (error) {
-          done(error instanceof Error ? error : new Error(String(error)));
-        }
-      });
-      localVideoStreamRef.current = stream;
+          try {
+            const started = session.renegotiate(
+              {
+                rtcOfferConstraints: { offerToReceiveAudio: true, offerToReceiveVideo: true },
+                eventHandlers: {
+                  succeeded: () => done(),
+                  failed: (event: any) =>
+                    done(new Error(event?.cause || "Falha ao negociar vídeo")),
+                },
+              },
+              () => done(),
+            );
+            if (started === false)
+              done(new Error("Não foi possível iniciar a negociação de vídeo"));
+          } catch (error) {
+            done(error instanceof Error ? error : new Error(String(error)));
+          }
+        });
+      }
+      if (sessionRef.current !== session || !session.isEstablished()) {
+        throw new Error("A chamada foi encerrada antes de ativar a câmera");
+      }
+      track.addEventListener(
+        "ended",
+        () => {
+          if (localVideoStreamRef.current !== stream) return;
+          localVideoStreamRef.current = null;
+          if (localVideoRef.current) localVideoRef.current.srcObject = null;
+          setIsVideoEnabled(false);
+        },
+        { once: true },
+      );
       if (localVideoRef.current) {
         localVideoRef.current.srcObject = stream;
         localVideoRef.current.play().catch(() => {});
       }
       setIsVideoEnabled(true);
+      return (
+        transceiver?.currentDirection === "sendrecv" || transceiver?.currentDirection === "sendonly"
+      );
     } catch (error) {
       stream.getTracks().forEach((item) => item.stop());
+      if (localVideoStreamRef.current === stream) localVideoStreamRef.current = null;
       const sender = pc.getSenders().find((item: RTCRtpSender) => item.track === track);
       if (sender) await sender.replaceTrack(null).catch(() => {});
       throw error;
