@@ -188,7 +188,10 @@ function Softphone({
   const convidarRamalParaConferenciaFn = useServerFn(convidarRamalParaConferencia);
 
   const endpointId = creds.sip_username.replace(/-(web|mobile)$/i, "");
-  const { minhaConferencia, emConferencia } = useRamalConfbridgeMonitor(creds.token, endpointId);
+  const { minhaConferencia: conferenciaMonitorada, emConferencia } = useRamalConfbridgeMonitor(
+    creds.token,
+    endpointId,
+  );
 
   const queryClient = useQueryClient();
 
@@ -275,7 +278,12 @@ function Softphone({
   }
 
   const { data: conferenciasAtivas = [], refetch: atualizarConferenciasAtivas } = useQuery({
-    queryKey: ["ramal-conferencias-ativas", endpointId],
+    queryKey: [
+      "ramal-conferencias-ativas",
+      endpointId,
+      conferenciaMonitorada?.sala,
+      conferenciaMonitorada?.participantes.map((p) => p.canal).sort(),
+    ],
     queryFn: () =>
       getRamalConferenciasAtivasFn({
         data: { ramalToken: creds.token },
@@ -288,6 +296,31 @@ function Softphone({
       setAcompanharConferencias(false);
     }
   }, [acompanharConferencias, conferenciasAtivas.length]);
+
+  const minhaConferencia = useMemo(() => {
+    if (!conferenciaMonitorada) return null;
+    const cadastro = conferenciasAtivas.find((sala) => sala.sala === conferenciaMonitorada.sala);
+    const nomes = new Map(cadastro?.participantes.map((p) => [p.canal, p.nome]));
+    return {
+      ...conferenciaMonitorada,
+      participantes: conferenciaMonitorada.participantes.map((participante) => {
+        const endpoint = /^PJSIP\/(.+)-[0-9a-f]{8,16}$/i.exec(participante.canal)?.[1];
+        const proprio = endpoint?.replace(/-(web|mobile)$/i, "") === endpointId;
+        const conhecido = [
+          nomes.get(participante.canal),
+          proprio ? creds.nome : null,
+          participante.nome,
+        ]
+          .map((nome) => nome?.trim())
+          .find((nome) => nome && !/^<?unknown>?$/i.test(nome));
+        const numero = proprio ? creds.ramal : participante.numero.trim();
+        return {
+          ...participante,
+          nome: conhecido || (/^\+?\d+$/.test(numero) ? `Ramal ${numero}` : "Participante externo"),
+        };
+      }),
+    };
+  }, [conferenciaMonitorada, conferenciasAtivas, endpointId, creds.nome, creds.ramal]);
 
   const { data: conferencias = [], isLoading: carregandoConferencias } = useQuery({
     queryKey: ["ramal-conferencias-agenda", endpointId],
@@ -519,6 +552,8 @@ function Softphone({
   }, [callState]);
 
   const isRegistered = phoneState === "registered";
+  const mostrarReuniao =
+    callState === "active" && (emConferencia || isVideoEnabled || hasRemoteVideo);
 
   return (
     <div className="min-h-screen bg-muted/30">
@@ -566,39 +601,12 @@ function Softphone({
 
       {/* Conteúdo */}
       <main className="mx-auto max-w-7xl p-6">
-        <RamalMeeting
-          active={callState === "active"}
-          conference={minhaConferencia}
-          title={
-            minhaConferencia
-              ? (conferencias.find(
-                  (sala) =>
-                    sala.id === minhaConferencia.conferenciaId &&
-                    minhaConferencia.tipo === "INTERNA",
-                )?.nome ?? "Conferência")
-              : `Chamada · ${remoteNumber}`
-          }
-          endpoint={endpointId}
-          name={creds.nome || `Ramal ${creds.ramal}`}
-          duration={formatDuration(callDuration)}
-          localVideoRef={localVideoRef}
-          remoteVideoRef={remoteVideoRef}
-          cameraOn={isVideoEnabled}
-          remoteVideo={hasRemoteVideo}
-          cameraPending={cameraPending}
-          cameraError={cameraError}
-          muted={isMuted}
-          onHold={isOnHold}
-          onCamera={() => void handleCamera()}
-          onMute={toggleMute}
-          onLeave={hangup}
-        />
-        <div className="grid gap-6 lg:grid-cols-[1fr_420px]">
+        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_420px]">
           {/* ===================================================== */}
           {/* ESQUERDA                                              */}
           {/* ===================================================== */}
 
-          <section className="space-y-6">
+          <section className="min-w-0 space-y-6">
             {/* Empresa — temporário */}
             <Card>
               <CardHeader>
@@ -636,67 +644,103 @@ function Softphone({
               </CardContent>
             </Card>
 
-            {/* Histórico — temporário */}
-            <Card>
-              <CardHeader>
-                <div className="flex items-center gap-3">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
-                    <Clock3 className="h-5 w-5 text-primary" />
-                  </div>
+            <RamalMeeting
+              active={callState === "active"}
+              conference={minhaConferencia}
+              title={
+                minhaConferencia
+                  ? (conferencias.find(
+                      (sala) =>
+                        sala.id === minhaConferencia.conferenciaId &&
+                        minhaConferencia.tipo === "INTERNA",
+                    )?.nome ?? "Conferência")
+                  : `Chamada · ${remoteNumber}`
+              }
+              endpoint={endpointId}
+              name={creds.nome || `Ramal ${creds.ramal}`}
+              duration={formatDuration(callDuration)}
+              localVideoRef={localVideoRef}
+              remoteVideoRef={remoteVideoRef}
+              cameraOn={isVideoEnabled}
+              remoteVideo={hasRemoteVideo}
+              cameraPending={cameraPending}
+              cameraError={cameraError}
+              muted={isMuted}
+              onHold={isOnHold}
+              onCamera={() => void handleCamera()}
+              onMute={toggleMute}
+              onLeave={hangup}
+            />
 
-                  <div>
-                    <CardTitle className="text-base">Últimas chamadas</CardTitle>
+            {!mostrarReuniao && (
+              <>
+                {/* Histórico — temporário */}
+                <Card>
+                  <CardHeader>
+                    <div className="flex items-center gap-3">
+                      <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10">
+                        <Clock3 className="h-5 w-5 text-primary" />
+                      </div>
 
-                    <CardDescription>Chamadas recentes deste ramal</CardDescription>
-                  </div>
-                </div>
-              </CardHeader>
+                      <div>
+                        <CardTitle className="text-base">Últimas chamadas</CardTitle>
 
-              <CardContent className="max-h-[420px] space-y-2 overflow-y-auto">
-                {ramalInfo?.ultimasChamadas.length ? (
-                  ramalInfo.ultimasChamadas.map((chamada) => {
-                    const incoming = chamada.tipo_chamada === "Entrada";
+                        <CardDescription>Chamadas recentes deste ramal</CardDescription>
+                      </div>
+                    </div>
+                  </CardHeader>
 
-                    const numero = incoming ? chamada.origem : chamada.destino;
+                  <CardContent className="max-h-[420px] space-y-2 overflow-y-auto">
+                    {ramalInfo?.ultimasChamadas.length ? (
+                      ramalInfo.ultimasChamadas.map((chamada) => {
+                        const incoming = chamada.tipo_chamada === "Entrada";
 
-                    return (
-                      <HistoryItem
-                        key={chamada.linkedid}
-                        type={incoming ? "incoming" : "outgoing"}
-                        number={numero}
-                        time={formatCallTime(chamada.date_time)}
-                        duration={formatDuration(chamada.duracao)}
-                        context={chamada.context}
-                        onClick={() => setNumero(numero)}
-                      />
-                    );
-                  })
-                ) : (
-                  <div className="py-8 text-center">
-                    <p className="text-sm text-muted-foreground">Nenhuma chamada hoje</p>
-                  </div>
-                )}
-              </CardContent>
-            </Card>
+                        const numero = incoming ? chamada.origem : chamada.destino;
 
-            {/* Informações do ramal — temporário */}
-            <Card>
-              <CardContent className="grid gap-4 p-6 sm:grid-cols-3">
-                <InfoItem
-                  icon={<UserRound className="h-4 w-4" />}
-                  label="Ramal"
-                  value={creds.ramal}
-                />
+                        return (
+                          <HistoryItem
+                            key={chamada.linkedid}
+                            type={incoming ? "incoming" : "outgoing"}
+                            number={numero}
+                            time={formatCallTime(chamada.date_time)}
+                            duration={formatDuration(chamada.duracao)}
+                            context={chamada.context}
+                            onClick={() => setNumero(numero)}
+                          />
+                        );
+                      })
+                    ) : (
+                      <div className="py-8 text-center">
+                        <p className="text-sm text-muted-foreground">Nenhuma chamada hoje</p>
+                      </div>
+                    )}
+                  </CardContent>
+                </Card>
 
-                <InfoItem
-                  icon={<Signal className="h-4 w-4" />}
-                  label="Status"
-                  value={isRegistered ? "Registrado" : "Desconectado"}
-                />
+                {/* Informações do ramal — temporário */}
+                <Card>
+                  <CardContent className="grid gap-4 p-6 sm:grid-cols-3">
+                    <InfoItem
+                      icon={<UserRound className="h-4 w-4" />}
+                      label="Ramal"
+                      value={creds.ramal}
+                    />
 
-                <InfoItem icon={<Phone className="h-4 w-4" />} label="Tecnologia" value="WebRTC" />
-              </CardContent>
-            </Card>
+                    <InfoItem
+                      icon={<Signal className="h-4 w-4" />}
+                      label="Status"
+                      value={isRegistered ? "Registrado" : "Desconectado"}
+                    />
+
+                    <InfoItem
+                      icon={<Phone className="h-4 w-4" />}
+                      label="Tecnologia"
+                      value="WebRTC"
+                    />
+                  </CardContent>
+                </Card>
+              </>
+            )}
           </section>
 
           {/* ===================================================== */}

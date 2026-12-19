@@ -54,7 +54,7 @@ export function RamalMeeting({
     <section
       aria-label={conference ? "Reunião em andamento" : "Vídeo da chamada"}
       className={
-        visible ? "mb-6 overflow-hidden rounded-2xl bg-slate-950 text-white shadow-lg" : "hidden"
+        visible ? "overflow-hidden rounded-2xl bg-slate-950 text-white shadow-lg" : "hidden"
       }
     >
       <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4 sm:px-6">
@@ -67,11 +67,12 @@ export function RamalMeeting({
         </div>
         {conference && (
           <span className="flex items-center gap-2 text-sm text-slate-300">
-            <Users className="h-4 w-4" /> {participants.length} participantes
+            <Users className="h-4 w-4" /> {participants.length}{" "}
+            {participants.length === 1 ? "participante" : "participantes"}
           </span>
         )}
       </div>
-      <div className="grid max-h-[58vh] gap-3 overflow-y-auto px-3 pb-3 sm:grid-cols-2 sm:px-6 lg:grid-cols-[repeat(auto-fit,minmax(260px,1fr))]">
+      <div className="grid max-h-[58vh] grid-cols-[repeat(auto-fit,minmax(min(100%,220px),1fr))] gap-3 overflow-y-auto px-3 pb-3 sm:px-6">
         <div
           className={`relative flex aspect-video max-h-[52vh] min-w-0 items-center justify-center overflow-hidden rounded-xl bg-slate-800 ${self?.falando && !muted && !self.mutado ? "ring-2 ring-emerald-400 ring-inset" : ""}`}
         >
