@@ -38,9 +38,11 @@ export const requireAuth = createMiddleware({ type: "function" }).server(async (
   if (
     !Number.isSafeInteger(payload.exp) ||
     (payload.type !== undefined && payload.type !== "user") ||
-    typeof payload.sub !== "string" || !payload.sub ||
+    typeof payload.sub !== "string" ||
+    !payload.sub ||
     (payload.role !== "admin" && payload.role !== "cliente") ||
-    payload.endpoint_id !== undefined || payload.tenant_id !== undefined
+    payload.endpoint_id !== undefined ||
+    payload.tenant_id !== undefined
   ) {
     throw new Error("Unauthorized: Invalid user token");
   }

@@ -14,8 +14,8 @@ import {
   type AcaoHorario,
 } from "@/lib/regra-horario.functions";
 import { listUraDestinos } from "@/lib/uras.functions";
+import { DestinoPicker } from "@/components/destino-picker";
 import {
-  DestinoPicker,
   emptyDestino,
   parseDestinoFromBackend,
   buildDestinoForBackend,
@@ -23,7 +23,7 @@ import {
   renderDestinoLabel,
   type DestinoValue,
   type DestinoTipo,
-} from "@/components/destino-picker";
+} from "@/lib/destinos";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -271,7 +271,7 @@ function RegraFormDialog({
   onOpenChange,
 }: {
   tenantId: number;
-  destinos?: any;
+  destinos?: Awaited<ReturnType<typeof listUraDestinos>>;
   regra?: RegraHorario;
   open?: boolean;
   onOpenChange?: (v: boolean) => void;

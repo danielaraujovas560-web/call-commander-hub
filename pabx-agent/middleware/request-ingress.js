@@ -10,8 +10,15 @@ function trustLocalProxy(address, hop) {
 }
 
 function requestIngress(configured = process.env.PABX_DIRECT_ORIGINS) {
-  const origins = configured === undefined ? null :
-    new Set(configured.split(",").map(value => value.trim()).filter(Boolean));
+  const origins =
+    configured === undefined
+      ? null
+      : new Set(
+          configured
+            .split(",")
+            .map((value) => value.trim())
+            .filter(Boolean),
+        );
   return (req, res, next) => {
     const origin = req.headers.origin;
     // Signed panel traffic is server-to-server. Keep mobile CORS headers at Nginx.
@@ -29,7 +36,11 @@ function audioLimit(configured = process.env.AUDIO_UPLOAD_LIMIT) {
   return 32 * MiB;
 }
 
-function jsonBody(express, verify, { limit = audioLimit(), jwtSecret = process.env.JWT_SECRET } = {}) {
+function jsonBody(
+  express,
+  verify,
+  { limit = audioLimit(), jwtSecret = process.env.JWT_SECRET } = {},
+) {
   const api = express.json({ limit: MiB, inflate: false, verify });
   const audio = express.json({ limit, inflate: false, verify });
   let activeUploads = 0;
@@ -41,7 +52,9 @@ function jsonBody(express, verify, { limit = audioLimit(), jwtSecret = process.e
       return res.status(401).json({ error: "Autenticação obrigatória para enviar áudio." });
     }
     try {
-      const claims = require("jsonwebtoken").verify(bearer[1], jwtSecret, { algorithms: ["HS256"] });
+      const claims = require("jsonwebtoken").verify(bearer[1], jwtSecret, {
+        algorithms: ["HS256"],
+      });
       if (require("../services/access").identity(claims) !== "user") throw Error();
     } catch {
       return res.status(401).json({ error: "Sessão inválida." });
@@ -51,7 +64,9 @@ function jsonBody(express, verify, { limit = audioLimit(), jwtSecret = process.e
       return res.status(429).json({ error: "Há outros envios de áudio em andamento." });
     }
     activeUploads++;
-    res.once("close", () => { activeUploads--; });
+    res.once("close", () => {
+      activeUploads--;
+    });
     return audio(req, res, next);
   };
 }

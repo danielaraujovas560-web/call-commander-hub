@@ -1,4 +1,4 @@
-const {prepareMutation,commitMutation}=require("../services/audit-transaction");
+const { prepareMutation, commitMutation } = require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -197,7 +197,7 @@ router.post("/ia", async (req, res) => {
 
   let conn;
   try {
-    conn=await pool.getConnection();
+    conn = await pool.getConnection();
     await conn.beginTransaction();
     const erroValidacao = validarConfiguracaoIA(req.body);
 
@@ -255,20 +255,30 @@ router.post("/ia", async (req, res) => {
       ],
     );
 
-    const mutation=await prepareMutation(conn,req,"ai.create",result.insertId,{operation:"create"});
-    await commitMutation(conn,req,res,mutation,{status:201});
+    const mutation = await prepareMutation(conn, req, "ai.create", result.insertId, {
+      operation: "create",
+    });
+    await commitMutation(conn, req, res, mutation, { status: 201 });
     return res.status(201).json({
       mensagem: "Configuração de IA criada com sucesso",
       id: result.insertId,
     });
   } catch (e) {
-    if(e.status)return res.status(e.status).json({error:e.message});
+    if (e.status) return res.status(e.status).json({ error: e.message });
     console.error("[POST /ia]", e);
 
     return res.status(500).json({
       error: "Erro ao criar configuração de IA",
     });
-  } finally {if(conn){try{await conn.rollback();}finally{conn.release();}}}
+  } finally {
+    if (conn) {
+      try {
+        await conn.rollback();
+      } finally {
+        conn.release();
+      }
+    }
+  }
 });
 
 router.put("/ia/:id", async (req, res) => {
@@ -289,9 +299,9 @@ router.put("/ia/:id", async (req, res) => {
 
   let conn;
   try {
-    conn=await pool.getConnection();
+    conn = await pool.getConnection();
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"ai.update",id,{operation:"update"});
+    const mutation = await prepareMutation(conn, req, "ai.update", id, { operation: "update" });
     const erroValidacao = validarConfiguracaoIA(req.body);
 
     if (erroValidacao) {
@@ -366,18 +376,26 @@ router.put("/ia/:id", async (req, res) => {
       ],
     );
 
-    await commitMutation(conn,req,res,mutation,{status:200});
+    await commitMutation(conn, req, res, mutation, { status: 200 });
     return res.status(200).json({
       mensagem: "Configuração de IA atualizada com sucesso",
     });
   } catch (e) {
-    if(e.status)return res.status(e.status).json({error:e.message});
+    if (e.status) return res.status(e.status).json({ error: e.message });
     console.error("[PUT /ia/:id]", e);
 
     return res.status(500).json({
       error: "Erro ao atualizar configuração de IA",
     });
-  } finally {if(conn){try{await conn.rollback();}finally{conn.release();}}}
+  } finally {
+    if (conn) {
+      try {
+        await conn.rollback();
+      } finally {
+        conn.release();
+      }
+    }
+  }
 });
 
 router.delete("/ia/:id", async (req, res) => {
@@ -398,9 +416,9 @@ router.delete("/ia/:id", async (req, res) => {
 
   let conn;
   try {
-    conn=await pool.getConnection();
+    conn = await pool.getConnection();
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"ai.delete",id,{operation:"delete"});
+    const mutation = await prepareMutation(conn, req, "ai.delete", id, { operation: "delete" });
     const [result] = await conn.query(
       `
       DELETE FROM ia
@@ -416,16 +434,24 @@ router.delete("/ia/:id", async (req, res) => {
       });
     }
 
-    await commitMutation(conn,req,res,mutation,{status:204});
+    await commitMutation(conn, req, res, mutation, { status: 204 });
     return res.status(204).end();
   } catch (e) {
-    if(e.status)return res.status(e.status).json({error:e.message});
+    if (e.status) return res.status(e.status).json({ error: e.message });
     console.error("[DELETE /ia/:id]", e);
 
     return res.status(500).json({
       error: "Erro ao excluir configuração de IA",
     });
-  } finally {if(conn){try{await conn.rollback();}finally{conn.release();}}}
+  } finally {
+    if (conn) {
+      try {
+        await conn.rollback();
+      } finally {
+        conn.release();
+      }
+    }
+  }
 });
 
 router.post("/ia-voices", async (req, res) => {
@@ -439,7 +465,7 @@ router.post("/ia-voices", async (req, res) => {
 
   let conn;
   try {
-    conn=await pool.getConnection();
+    conn = await pool.getConnection();
     await conn.beginTransaction();
     const erroValidacao = validarVoz(req.body);
 
@@ -468,20 +494,30 @@ router.post("/ia-voices", async (req, res) => {
       [tenant, nome.trim(), voice_id.trim(), ia_model_id],
     );
 
-    const mutation=await prepareMutation(conn,req,"voices.create",result.insertId,{operation:"create"});
-    await commitMutation(conn,req,res,mutation,{status:201});
+    const mutation = await prepareMutation(conn, req, "voices.create", result.insertId, {
+      operation: "create",
+    });
+    await commitMutation(conn, req, res, mutation, { status: 201 });
     return res.status(201).json({
       mensagem: "Voz criada com sucesso",
       id: result.insertId,
     });
   } catch (e) {
-    if(e.status)return res.status(e.status).json({error:e.message});
+    if (e.status) return res.status(e.status).json({ error: e.message });
     console.error("[POST /ia-voices]", e);
 
     return res.status(500).json({
       error: "Erro ao criar voz",
     });
-  } finally {if(conn){try{await conn.rollback();}finally{conn.release();}}}
+  } finally {
+    if (conn) {
+      try {
+        await conn.rollback();
+      } finally {
+        conn.release();
+      }
+    }
+  }
 });
 
 router.put("/ia-voices/:id", async (req, res) => {
@@ -502,9 +538,9 @@ router.put("/ia-voices/:id", async (req, res) => {
 
   let conn;
   try {
-    conn=await pool.getConnection();
+    conn = await pool.getConnection();
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"voices.update",id,{operation:"update"});
+    const mutation = await prepareMutation(conn, req, "voices.update", id, { operation: "update" });
     const erroValidacao = validarVoz(req.body);
 
     if (erroValidacao) {
@@ -549,18 +585,26 @@ router.put("/ia-voices/:id", async (req, res) => {
       [nome.trim(), voice_id.trim(), ia_model_id, id, tenant],
     );
 
-    await commitMutation(conn,req,res,mutation,{status:200});
+    await commitMutation(conn, req, res, mutation, { status: 200 });
     return res.status(200).json({
       mensagem: "Voz atualizada com sucesso",
     });
   } catch (e) {
-    if(e.status)return res.status(e.status).json({error:e.message});
+    if (e.status) return res.status(e.status).json({ error: e.message });
     console.error("[PUT /ia-voices/:id]", e);
 
     return res.status(500).json({
       error: "Erro ao atualizar voz",
     });
-  } finally {if(conn){try{await conn.rollback();}finally{conn.release();}}}
+  } finally {
+    if (conn) {
+      try {
+        await conn.rollback();
+      } finally {
+        conn.release();
+      }
+    }
+  }
 });
 
 router.delete("/ia-voices/:id", async (req, res) => {
@@ -581,9 +625,9 @@ router.delete("/ia-voices/:id", async (req, res) => {
 
   let conn;
   try {
-    conn=await pool.getConnection();
+    conn = await pool.getConnection();
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"voices.delete",id,{operation:"delete"});
+    const mutation = await prepareMutation(conn, req, "voices.delete", id, { operation: "delete" });
     const [vozes] = await conn.query(
       `
       SELECT id
@@ -633,10 +677,10 @@ router.delete("/ia-voices/:id", async (req, res) => {
       });
     }
 
-    await commitMutation(conn,req,res,mutation,{status:204});
+    await commitMutation(conn, req, res, mutation, { status: 204 });
     return res.status(204).end();
   } catch (e) {
-    if(e.status)return res.status(e.status).json({error:e.message});
+    if (e.status) return res.status(e.status).json({ error: e.message });
     console.error("[DELETE /ia-voices/:id]", e);
 
     // Proteção adicional para a chave estrangeira de ia.ia_voice_id.
@@ -649,7 +693,15 @@ router.delete("/ia-voices/:id", async (req, res) => {
     return res.status(500).json({
       error: "Erro ao excluir voz",
     });
-  } finally {if(conn){try{await conn.rollback();}finally{conn.release();}}}
+  } finally {
+    if (conn) {
+      try {
+        await conn.rollback();
+      } finally {
+        conn.release();
+      }
+    }
+  }
 });
 
 module.exports = router;

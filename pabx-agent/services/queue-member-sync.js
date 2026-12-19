@@ -2,10 +2,13 @@
 // queue and ActionID, and detach the logical subscriber on every exit.
 function inspectMember(ami, target, timeout = 2000) {
   const actionid = "member-check-" + ami.nextActionId();
-  return new Promise(resolve => {
-    let seenQueue = false, invalid = false, member = null, done = false;
+  return new Promise((resolve) => {
+    let seenQueue = false,
+      invalid = false,
+      member = null,
+      done = false;
     let unsubscribe = () => {};
-    const finish = result => {
+    const finish = (result) => {
       if (done) return;
       done = true;
       clearTimeout(timer);
@@ -13,7 +16,7 @@ function inspectMember(ami, target, timeout = 2000) {
       resolve(result);
     };
     const timer = setTimeout(() => finish(null), timeout);
-    unsubscribe = ami.onAmiEvent(event => {
+    unsubscribe = ami.onAmiEvent((event) => {
       if ((event.actionid ?? event.ActionID) !== actionid) return;
       const name = event.event ?? event.Event;
       if (name === "QueueStatusComplete") {
@@ -27,17 +30,30 @@ function inspectMember(ami, target, timeout = 2000) {
       if (name === "QueueParams") seenQueue = true;
       if (name !== "QueueMember") return;
       const iface = event.interface || event.location || event.Interface || event.Location;
-      if (!iface) { invalid = true; return; }
+      if (!iface) {
+        invalid = true;
+        return;
+      }
       if (String(iface).toLowerCase() !== target.interface.toLowerCase()) return;
       const penalty = event.penalty ?? event.Penalty;
       if (member || !/^\d+$/.test(String(penalty))) invalid = true;
       member = { penalty: Number(penalty) };
     });
-    Promise.resolve().then(() => ami.amiAction({
-      action: "QueueStatus", queue: target.queue, actionid,
-    }, timeout)).then(response => {
-      if (String(response?.response).toLowerCase() === "error") finish(null);
-    }).catch(() => finish(null));
+    Promise.resolve()
+      .then(() =>
+        ami.amiAction(
+          {
+            action: "QueueStatus",
+            queue: target.queue,
+            actionid,
+          },
+          timeout,
+        ),
+      )
+      .then((response) => {
+        if (String(response?.response).toLowerCase() === "error") finish(null);
+      })
+      .catch(() => finish(null));
   });
 }
 
@@ -50,15 +66,16 @@ async function stillCurrent(pool, target) {
   );
   if (rows.length !== 1) return false;
   const [row] = rows;
-  return target.remove ? row.id === null :
-    row.id === target.id && Number(row.penalty ?? 0) === target.penalty;
+  return target.remove
+    ? row.id === null
+    : row.id === target.id && Number(row.penalty ?? 0) === target.penalty;
 }
 
 async function reconcile(pool, ami, target) {
   // Never issue a second command from an incomplete/ambiguous snapshot.
   let action = target.operation;
   for (let attempt = 0; attempt < 2; attempt++) {
-    if (!await stillCurrent(pool, target)) return false;
+    if (!(await stillCurrent(pool, target))) return false;
     try {
       if (action === "delete") await ami.queueRemove(target);
       else if (action === "create") await ami.queueAdd(target);
@@ -82,8 +99,11 @@ async function synchronize(pool, ami, target) {
   const previous = pending.get(key) ?? Promise.resolve();
   const task = previous.then(() => reconcile(pool, ami, target)).catch(() => false);
   pending.set(key, task);
-  try { return await task; }
-  finally { if (pending.get(key) === task) pending.delete(key); }
+  try {
+    return await task;
+  } finally {
+    if (pending.get(key) === task) pending.delete(key);
+  }
 }
 
 module.exports = { inspectMember, synchronize };

@@ -6,17 +6,26 @@ const time = /^(?:[01]\d|2[0-3]):[0-5]\d(?::[0-5]\d)?$/;
 const days = /^(mon|tue|wed|thu|fri|sat|sun)$/;
 
 function parseMembers(input) {
-  if (!Array.isArray(input) || input.length > MAX_MEMBERS ||
-      input.some(id => typeof id !== "string" || !/^[a-zA-Z0-9_.:+-]{1,40}$/.test(id))) {
+  if (
+    !Array.isArray(input) ||
+    input.length > MAX_MEMBERS ||
+    input.some((id) => typeof id !== "string" || !/^[a-zA-Z0-9_.:+-]{1,40}$/.test(id))
+  ) {
     return null;
   }
   return [...new Set(input)].sort();
 }
 
 function validRule({ nome, dias, hora_inicial, hora_final }) {
-  return typeof nome === "string" && nome.length <= 100 && slugName(nome) &&
-    typeof dias === "string" && dias.length <= 100 && dias.split("&").every(day => days.test(day)) &&
-    [hora_inicial, hora_final].every(v => typeof v === "string" && time.test(v));
+  return (
+    typeof nome === "string" &&
+    nome.length <= 100 &&
+    slugName(nome) &&
+    typeof dias === "string" &&
+    dias.length <= 100 &&
+    dias.split("&").every((day) => days.test(day)) &&
+    [hora_inicial, hora_final].every((v) => typeof v === "string" && time.test(v))
+  );
 }
 
 async function validateEndpoints(conn, tenant, members) {
@@ -25,8 +34,8 @@ async function validateEndpoints(conn, tenant, members) {
     "SELECT endpoint_id FROM ramais WHERE tenant_id = ? AND endpoint_id IN (?) ORDER BY endpoint_id FOR UPDATE",
     [tenant, members],
   );
-  const found = new Set(rows.map(row => row.endpoint_id));
-  if (members.some(id => !found.has(id))) {
+  const found = new Set(rows.map((row) => row.endpoint_id));
+  if (members.some((id) => !found.has(id))) {
     throw Object.assign(new Error("Ramal inválido para este cliente."), { status: 400 });
   }
 }
@@ -61,7 +70,8 @@ function scheduleHandler(pool, kind, audit) {
       conn = await pool.getConnection();
       await conn.beginTransaction();
       const mutation = await prepareMutation(conn, req, "extension_schedule." + kind, id, {
-        operation, specAction: "extension_schedule." + operation,
+        operation,
+        specAction: "extension_schedule." + operation,
       });
       const oldId = mutation.before?.regra ?? id;
       const nextId = writesRule ? target : oldId;
@@ -83,21 +93,28 @@ function scheduleHandler(pool, kind, audit) {
       }
 
       if (remove || previous !== expected) {
-        if (!create) await conn.query(
-          "DELETE FROM ramais_grupo_horario WHERE tenant_id=? AND regra=?", [tenant, oldId],
-        );
-        if (!remove && members.length) await conn.query(
-          "INSERT INTO ramais_grupo_horario (regra,tenant_id,ramal) VALUES ?",
-          [members.map(member => [nextId, tenant, member])],
-        );
+        if (!create)
+          await conn.query("DELETE FROM ramais_grupo_horario WHERE tenant_id=? AND regra=?", [
+            tenant,
+            oldId,
+          ]);
+        if (!remove && members.length)
+          await conn.query("INSERT INTO ramais_grupo_horario (regra,tenant_id,ramal) VALUES ?", [
+            members.map((member) => [nextId, tenant, member]),
+          ]);
       } else if (oldId !== nextId) {
-        await conn.query(
-          "UPDATE ramais_grupo_horario SET regra=? WHERE tenant_id=? AND regra=?", [nextId, tenant, oldId],
-        );
+        await conn.query("UPDATE ramais_grupo_horario SET regra=? WHERE tenant_id=? AND regra=?", [
+          nextId,
+          tenant,
+          oldId,
+        ]);
       }
 
       if (remove) {
-        await conn.query("DELETE FROM regra_horario_ramais WHERE tenant_id=? AND regra=?", [tenant, oldId]);
+        await conn.query("DELETE FROM regra_horario_ramais WHERE tenant_id=? AND regra=?", [
+          tenant,
+          oldId,
+        ]);
       } else {
         mutation.context.expectedMembers = expected;
       }
@@ -105,8 +122,10 @@ function scheduleHandler(pool, kind, audit) {
       return res.json(create ? { ok: true, regra: nextId } : { ok: true });
     } catch (err) {
       if (conn) await conn.rollback().catch(() => {});
-      if (err.code === "ER_DUP_ENTRY") return res.status(409).json({ error: "Regra ou vínculo já existente." });
-      if ([400, 404, 409].includes(err.status)) return res.status(err.status).json({ error: err.message });
+      if (err.code === "ER_DUP_ENTRY")
+        return res.status(409).json({ error: "Regra ou vínculo já existente." });
+      if ([400, 404, 409].includes(err.status))
+        return res.status(err.status).json({ error: err.message });
       return res.status(500).json({ error: "Falha ao salvar a regra de horário." });
     } finally {
       conn?.release();

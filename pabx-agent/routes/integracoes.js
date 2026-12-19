@@ -445,7 +445,9 @@ async function closeAfterCommit(id) {
   try {
     await Promise.race([
       baileys.stopSession(id),
-      new Promise((_, reject) => { timer = setTimeout(() => reject(Error("timeout")), 5000); }),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Error("timeout")), 5000);
+      }),
     ]);
     return {};
   } catch {
@@ -472,7 +474,9 @@ router.post("/integracoes", async (req, res) => {
     );
 
     const integracaoId = result.insertId;
-    const mutation = await prepareMutation(conn, req, "integrations.create", integracaoId, { operation: "create" });
+    const mutation = await prepareMutation(conn, req, "integrations.create", integracaoId, {
+      operation: "create",
+    });
 
     if (v.provedor === "meta") {
       const credenciaisEnc = criptografarCredenciais({ accessToken: v.meta.token });
@@ -594,12 +598,14 @@ router.put("/integracoes/:id", async (req, res) => {
       let headersEnc = null;
       if (provedorAnterior === "webhook") {
         const [[previous]] = await conn.query(
-          "SELECT headers_enc FROM integracao_webhook WHERE integracao_id=? FOR UPDATE", [id],
+          "SELECT headers_enc FROM integracao_webhook WHERE integracao_id=? FOR UPDATE",
+          [id],
         );
         if (!Object.hasOwn(req.body, "headers")) headersEnc = previous.headers_enc;
         else if (previous.headers_enc && v.webhook.headers.length) {
           const old = descriptografarCredenciais(previous.headers_enc);
-          if (JSON.stringify(old.headers) === JSON.stringify(v.webhook.headers)) headersEnc = previous.headers_enc;
+          if (JSON.stringify(old.headers) === JSON.stringify(v.webhook.headers))
+            headersEnc = previous.headers_enc;
         }
       }
       if (!headersEnc && v.webhook.headers.length)
@@ -643,10 +649,13 @@ router.delete("/integracoes/:id", async (req, res) => {
     conn = await pool.getConnection();
     await conn.beginTransaction();
 
-    const mutation = await prepareMutation(conn, req, "integrations.delete", id, { operation: "delete" });
+    const mutation = await prepareMutation(conn, req, "integrations.delete", id, {
+      operation: "delete",
+    });
     // SET NULL would affect every referencing DID, even an inconsistent legacy link.
     const [vinculos] = await conn.query(
-      "SELECT 1 FROM roteamento WHERE integracao_id=? LIMIT 1 FOR UPDATE", [id],
+      "SELECT 1 FROM roteamento WHERE integracao_id=? LIMIT 1 FOR UPDATE",
+      [id],
     );
     if (vinculos.length)
       throw httpError(409, "Integração vinculada a DIDs. Desvincule os números antes de excluir.");

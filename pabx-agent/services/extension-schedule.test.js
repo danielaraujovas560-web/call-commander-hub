@@ -27,8 +27,10 @@ function fixture(t) {
     release() {},
     async query(q, args) {
       let sql = (q.sql || q).replace(/ FOR UPDATE$/, "");
-      if (sql.includes(" IN (?)")) sql = sql.replace("IN (?)", "IN (" + args[1].map(() => "?").join(",") + ")");
-      if (sql.endsWith("VALUES ?")) sql = sql.replace("VALUES ?", "VALUES " + args[0].map(() => "(?,?,?)").join(","));
+      if (sql.includes(" IN (?)"))
+        sql = sql.replace("IN (?)", "IN (" + args[1].map(() => "?").join(",") + ")");
+      if (sql.endsWith("VALUES ?"))
+        sql = sql.replace("VALUES ?", "VALUES " + args[0].map(() => "(?,?,?)").join(","));
       return [db.prepare(sql).all(...args.flat(2))];
     },
   };
@@ -41,33 +43,59 @@ function fixture(t) {
     committed() {},
   };
   const call = async (kind, body, regra = "r1-Dia", extra = {}) => {
-    const res = { locals: {}, code: 200, status(n) { this.code = n; return this; }, json(data) { this.data = data; } };
-    await scheduleHandler({ getConnection: async () => conn }, kind, audit)(
-      { params: { regra }, tenantId: 1, authType: "user", userId: "u", body, ...extra }, res,
-    );
+    const res = {
+      locals: {},
+      code: 200,
+      status(n) {
+        this.code = n;
+        return this;
+      },
+      json(data) {
+        this.data = data;
+      },
+    };
+    await scheduleHandler(
+      { getConnection: async () => conn },
+      kind,
+      audit,
+    )({ params: { regra }, tenantId: 1, authType: "user", userId: "u", body, ...extra }, res);
     if (res.code === 200) assert.equal(res.locals.adminAudit.auditCommitted, true);
     return res.code;
   };
-  const members = () => db.prepare("SELECT regra,ramal FROM ramais_grupo_horario ORDER BY ramal").all().map(r => [r.regra,r.ramal]);
+  const members = () =>
+    db
+      .prepare("SELECT regra,ramal FROM ramais_grupo_horario ORDER BY ramal")
+      .all()
+      .map((r) => [r.regra, r.ramal]);
   return { call, members, events, audit, db };
 }
 
-test("invalid input, missing parent, unauthorized user and foreign endpoint preserve membership", async t => {
+test("invalid input, missing parent, unauthorized user and foreign endpoint preserve membership", async (t) => {
   const { call, members, events } = fixture(t);
-  for (const ramais of [undefined, null, {}, [null], [""], [101], ["201"], ["101","999"], Array(1001).fill("101")])
+  for (const ramais of [
+    undefined,
+    null,
+    {},
+    [null],
+    [""],
+    [101],
+    ["201"],
+    ["101", "999"],
+    Array(1001).fill("101"),
+  ])
     assert.equal(await call("members", { ramais }), 400);
   assert.equal(await call("members", { ramais: [] }, "missing"), 404);
   assert.equal(await call("members", { ramais: [] }, "r1-Dia", { tenantId: 2 }), 404);
   assert.equal(await call("delete", {}, "r1-Dia", { authType: "ramal" }), 403);
   assert.equal(await call("create", { ...rule, nome: "Extra", ramais: ["201"] }), 400);
-  assert.deepEqual(members(), [["r1-Dia","101"]]);
+  assert.deepEqual(members(), [["r1-Dia", "101"]]);
   assert.equal(events.length, 0);
 });
 
-test("same count replacement, deduplication, unchanged and explicit clear", async t => {
+test("same count replacement, deduplication, unchanged and explicit clear", async (t) => {
   const { call, events, members } = fixture(t);
-  assert.equal(await call("members", { ramais: ["102","102"] }), 200);
-  assert.deepEqual(members(), [["r1-Dia","102"]]);
+  assert.equal(await call("members", { ramais: ["102", "102"] }), 200);
+  assert.deepEqual(members(), [["r1-Dia", "102"]]);
   assert.equal(events[0].action, "extension_schedule.members");
   assert.equal(state(events[0], events[0].changes).outcome, "success");
   assert.doesNotMatch(JSON.stringify(events[0].changes), /101|102/);
@@ -77,32 +105,44 @@ test("same count replacement, deduplication, unchanged and explicit clear", asyn
   assert.deepEqual(members(), []);
 });
 
-test("create, rename with and without replacement, delete", async t => {
+test("create, rename with and without replacement, delete", async (t) => {
   const { call, members, events } = fixture(t);
   assert.equal(await call("update", { ...rule, nome: "Noite" }), 200);
-  assert.deepEqual(members(), [["r1-Noite","101"]]);
+  assert.deepEqual(members(), [["r1-Noite", "101"]]);
   assert.equal(await call("update", { ...rule, ramais: ["102"] }, "r1-Noite"), 200);
-  assert.deepEqual(members(), [["r1-Dia","102"]]);
+  assert.deepEqual(members(), [["r1-Dia", "102"]]);
   assert.equal(await call("delete"), 200);
   assert.deepEqual(members(), []);
-  assert.equal(await call("create", { ...rule, ramais: ["102","101"] }), 200);
-  assert.deepEqual(members(), [["r1-Dia","101"],["r1-Dia","102"]]);
+  assert.equal(await call("create", { ...rule, ramais: ["102", "101"] }), 200);
+  assert.deepEqual(members(), [
+    ["r1-Dia", "101"],
+    ["r1-Dia", "102"],
+  ]);
   assert.equal(events.length, 4);
 });
 
-test("audit failure rolls back parent and collection for all four handlers", async t => {
+test("audit failure rolls back parent and collection for all four handlers", async (t) => {
   const { call, audit, members, db } = fixture(t);
   let attempts = 0;
-  audit.recordInTransaction = async () => { attempts++; throw Error("audit offline"); };
+  audit.recordInTransaction = async () => {
+    attempts++;
+    throw Error("audit offline");
+  };
   for (const kind of ["create", "update", "delete", "members"]) {
     assert.equal(await call(kind, { ...rule, nome: "Nova", ramais: ["102"] }), 500);
-    assert.deepEqual(members(), [["r1-Dia","101"]]);
-    assert.deepEqual(db.prepare("SELECT regra FROM regra_horario_ramais").all().map(r => r.regra), ["r1-Dia"]);
+    assert.deepEqual(members(), [["r1-Dia", "101"]]);
+    assert.deepEqual(
+      db
+        .prepare("SELECT regra FROM regra_horario_ramais")
+        .all()
+        .map((r) => r.regra),
+      ["r1-Dia"],
+    );
   }
   assert.equal(attempts, 4);
 });
 
-test("unexpected child rows cannot be silently adopted", async t => {
+test("unexpected child rows cannot be silently adopted", async (t) => {
   const { db, call, events } = fixture(t);
   db.exec("INSERT INTO ramais_grupo_horario VALUES ('r1-Nova',1,'101')");
   assert.equal(await call("create", { ...rule, nome: "Nova" }), 409);

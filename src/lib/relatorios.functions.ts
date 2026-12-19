@@ -47,15 +47,80 @@ function buildQuery(filters: CdrFilterT, tenantId?: number): string {
   return s ? `?${s}` : "";
 }
 
-async function fetchCdr(path: string, token: string, filters: CdrFilterT) {
+type CdrBase = { id: number; linkedid: string };
+type CdrGeral = CdrBase & {
+  context: string | null;
+  tipo_chamada: string | null;
+  origem: string | null;
+  destino: string | null;
+  agente: string | null;
+  tronco: string | null;
+  status: string | null;
+  nome_gravacao: string | null;
+  duracao: number | null;
+  date_time: string;
+};
+type CdrFila = CdrBase & {
+  fila: string | null;
+  display_name: string | null;
+  agente: string | null;
+  evento: string | null;
+  motivo: string | null;
+  nome_gravacao: string | null;
+  time_data: string;
+};
+type CdrUra = CdrBase & {
+  num_did: string | null;
+  id_ura: string | null;
+  nome_ura: string | null;
+  tipo: string;
+  opcao: string | null;
+  dest_op: string | null;
+  destino_nome: string | null;
+  custo_ia_brl: string | number | null;
+  date_time: string;
+};
+type CdrPesquisa = CdrBase & {
+  tipo: string;
+  contexto: string | null;
+  origem: string | null;
+  destino: string | null;
+  fila: string | null;
+  pergunta_id: number;
+  nota: number | string | null;
+  data: string;
+};
+type CdrCidade = CdrBase & {
+  ddd: string | number;
+  numero: string;
+  sigla_estado: string | null;
+  uf?: string | null;
+  estado: string | null;
+  tipo_chamada: string | null;
+  status: string | null;
+  data_hora: string;
+};
+type CdrRanking = { nome: string | number; total: number | string };
+
+type CdrRows = {
+  "/cdr/entrada": Record<string, string | number | boolean | null>;
+  "/cdr/geral": CdrGeral;
+  "/cdr/fila": CdrFila;
+  "/cdr/ura": CdrUra;
+  "/cdr/pesquisa": CdrPesquisa;
+  "/cdr/cidades/entrada": CdrCidade | CdrRanking;
+  "/cdr/cidades/saida": CdrCidade | CdrRanking;
+};
+
+async function fetchCdr<P extends keyof CdrRows>(path: P, token: string, filters: CdrFilterT) {
   const tenantId = await resolveTenantId(token, filters.tenant_id);
   const qs = buildQuery(filters, tenantId);
   const res = await authenticatedAgentFetch<{
-    rows: any[];
-    total: number;
-    page: number;
-    limit: number;
-    totalPages: number;
+    rows: CdrRows[P][];
+    total?: number;
+    page?: number;
+    limit?: number;
+    totalPages?: number;
   }>({ token }, `${path}${qs}`, { tenantId });
   return {
     tenantId,

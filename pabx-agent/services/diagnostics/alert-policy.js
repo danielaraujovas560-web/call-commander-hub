@@ -14,38 +14,63 @@ const metrics = {
 const rangeFields = ["warning", "critical", "margin"];
 const sampleFields = ["confirmSamples", "recoverySamples"];
 const auditKeys = [
-  ...sampleFields.map(field => "alertPolicy." + field),
-  ...Object.keys(metrics).flatMap(key => rangeFields.map(field => `alertPolicy.${key}.${field}`)),
+  ...sampleFields.map((field) => "alertPolicy." + field),
+  ...Object.keys(metrics).flatMap((key) =>
+    rangeFields.map((field) => `alertPolicy.${key}.${field}`),
+  ),
 ];
 
 function defaults() {
   return {
     confirmSamples: 3,
     recoverySamples: 3,
-    thresholds: Object.fromEntries(Object.entries(metrics).map(([key, {warning, critical}]) =>
-      [key, {warning, critical, margin: 0}])),
+    thresholds: Object.fromEntries(
+      Object.entries(metrics).map(([key, { warning, critical }]) => [
+        key,
+        { warning, critical, margin: 0 },
+      ]),
+    ),
   };
 }
 
 function validate(input) {
-  const fail = message => { throw Object.assign(Error(message), { status: 400 }); };
-  const exact = (object, keys) => object && typeof object === "object" && !Array.isArray(object) &&
-    Object.keys(object).length === keys.length && keys.every(key => Object.hasOwn(object, key));
-  if (!exact(input, [...sampleFields, "thresholds"]) || !exact(input.thresholds, Object.keys(metrics)))
+  const fail = (message) => {
+    throw Object.assign(Error(message), { status: 400 });
+  };
+  const exact = (object, keys) =>
+    object &&
+    typeof object === "object" &&
+    !Array.isArray(object) &&
+    Object.keys(object).length === keys.length &&
+    keys.every((key) => Object.hasOwn(object, key));
+  if (
+    !exact(input, [...sampleFields, "thresholds"]) ||
+    !exact(input.thresholds, Object.keys(metrics))
+  )
     fail("Configuração de alertas incompleta.");
   for (const field of sampleFields) {
     const value = input[field];
     if (!Number.isInteger(value) || value < 1 || value > 20)
       fail("Use de 1 a 20 amostras para confirmação e recuperação.");
   }
-  const result = { confirmSamples: input.confirmSamples, recoverySamples: input.recoverySamples, thresholds: {} };
+  const result = {
+    confirmSamples: input.confirmSamples,
+    recoverySamples: input.recoverySamples,
+    thresholds: {},
+  };
   for (const [key, metric] of Object.entries(metrics)) {
     const limits = input.thresholds[key];
     if (!exact(limits, rangeFields)) fail(`Confira os limites de ${metric.label}.`);
     const { warning, critical, margin } = limits;
-    if (![warning, critical, margin].every(Number.isFinite) || warning <= 0 ||
-        warning >= critical || critical > metric.max || margin < 0 ||
-        margin >= warning || margin > critical - warning)
+    if (
+      ![warning, critical, margin].every(Number.isFinite) ||
+      warning <= 0 ||
+      warning >= critical ||
+      critical > metric.max ||
+      margin < 0 ||
+      margin >= warning ||
+      margin > critical - warning
+    )
       fail(`Confira os limites e a margem de recuperação de ${metric.label}.`);
     result.thresholds[key] = { warning, critical, margin };
   }
@@ -54,17 +79,22 @@ function validate(input) {
 
 function auditProjection(policy) {
   return Object.fromEntries([
-    ...sampleFields.map(field => ["alertPolicy." + field, policy[field]]),
+    ...sampleFields.map((field) => ["alertPolicy." + field, policy[field]]),
     ...Object.entries(policy.thresholds).flatMap(([key, limits]) =>
-      rangeFields.map(field => [`alertPolicy.${key}.${field}`, limits[field]])),
+      rangeFields.map((field) => [`alertPolicy.${key}.${field}`, limits[field]]),
+    ),
   ]);
 }
 
-function createPolicyRepository(pool, { dev = process.env.DIAGNOSTICS_SIMULATION === "true" } = {}) {
+function createPolicyRepository(
+  pool,
+  { dev = process.env.DIAGNOSTICS_SIMULATION === "true" } = {},
+) {
   const key = dev ? "diagnostico.alertas.limites.dev" : "diagnostico.alertas.limites";
   async function read(conn, lock = false) {
     const [rows] = await conn.query(
-      "SELECT valor FROM config_geral WHERE chave=? LIMIT 2" + (lock ? " FOR UPDATE" : ""), [key],
+      "SELECT valor FROM config_geral WHERE chave=? LIMIT 2" + (lock ? " FOR UPDATE" : ""),
+      [key],
     );
     if (!rows.length) return defaults();
     if (rows.length !== 1) throw Error("Política duplicada");
@@ -91,9 +121,18 @@ function createPolicyRepository(pool, { dev = process.env.DIAGNOSTICS_SIMULATION
       } catch (error) {
         await conn.rollback().catch(() => {});
         throw error;
-      } finally { conn.release(); }
+      } finally {
+        conn.release();
+      }
     },
   };
 }
 
-module.exports = { metrics, defaults, validate, auditKeys, auditProjection, createPolicyRepository };
+module.exports = {
+  metrics,
+  defaults,
+  validate,
+  auditKeys,
+  auditProjection,
+  createPolicyRepository,
+};

@@ -172,11 +172,15 @@ export const createIntegracao = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
     const { tenant_id: _ignored, ...body } = data;
-    return authenticatedAgentFetch<{ integracao: IntegracoesItem; cleanupPending?: boolean }>(context, "/integracoes", {
-      tenantId,
-      method: "POST",
-      body,
-    });
+    return authenticatedAgentFetch<{ integracao: IntegracoesItem; cleanupPending?: boolean }>(
+      context,
+      "/integracoes",
+      {
+        tenantId,
+        method: "POST",
+        body,
+      },
+    );
   });
 
 export const updateIntegracao = createServerFn({ method: "POST" })
@@ -185,11 +189,15 @@ export const updateIntegracao = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
     const { id, tenant_id: _ignored, ...body } = data;
-    return authenticatedAgentFetch<{ integracao: IntegracoesItem; cleanupPending?: boolean }>(context, `/integracoes/${id}`, {
-      tenantId,
-      method: "PUT",
-      body,
-    });
+    return authenticatedAgentFetch<{ integracao: IntegracoesItem; cleanupPending?: boolean }>(
+      context,
+      `/integracoes/${id}`,
+      {
+        tenantId,
+        method: "PUT",
+        body,
+      },
+    );
   });
 
 export const deleteIntegracao = createServerFn({ method: "POST" })
@@ -197,10 +205,14 @@ export const deleteIntegracao = createServerFn({ method: "POST" })
   .validator((d: unknown) => idSchema.parse(d))
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
-    return authenticatedAgentFetch<{ ok: boolean; cleanupPending?: boolean }>(context, `/integracoes/${data.id}`, {
-      tenantId,
-      method: "DELETE",
-    });
+    return authenticatedAgentFetch<{ ok: boolean; cleanupPending?: boolean }>(
+      context,
+      `/integracoes/${data.id}`,
+      {
+        tenantId,
+        method: "DELETE",
+      },
+    );
   });
 
 // ============================================================

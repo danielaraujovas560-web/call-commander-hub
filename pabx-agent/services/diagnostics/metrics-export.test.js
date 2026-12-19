@@ -6,11 +6,24 @@ const now = Date.parse("2026-12-16T12:00:00Z");
 function sample(at) {
   return {
     sampledAt: new Date(at).toISOString(),
-    system: { hostname: "private-fixture", cpuPercent: 12.5, memoryTotalBytes: 100, memoryFreeBytes: 30 },
+    system: {
+      hostname: "private-fixture",
+      cpuPercent: 12.5,
+      memoryTotalBytes: 100,
+      memoryFreeBytes: 30,
+    },
     infrastructure: { memory: { available: 60 } },
-    amiLatencyMs: 0, ari: { latencyMs: null }, asterisk: { activeCalls: 0 },
-    database: { latencyMs: 5 }, databaseDetails: { status: { Threads_connected: 2 }, qps: 3.5 },
-    media: { sessions: [{ id: "private-call-id", lossPercent: 0 }, { lossPercent: 4, jitterMs: 7 }] },
+    amiLatencyMs: 0,
+    ari: { latencyMs: null },
+    asterisk: { activeCalls: 0 },
+    database: { latencyMs: 5 },
+    databaseDetails: { status: { Threads_connected: 2 }, qps: 3.5 },
+    media: {
+      sessions: [
+        { id: "private-call-id", lossPercent: 0 },
+        { lossPercent: 4, jitterMs: 7 },
+      ],
+    },
   };
 }
 
@@ -39,7 +52,11 @@ test("Export validates filters and writes CSV decimals, empty cells and UTC", as
     { format: "pdf", group: "all", minutes: "15" },
     { format: "csv", group: ["host"], minutes: "15" },
     { format: "csv", group: "host", minutes: "120" },
-  ]) assert.throws(() => parseFilters(filters), error => error.status === 400);
+  ])
+    assert.throws(
+      () => parseFilters(filters),
+      (error) => error.status === 400,
+    );
   const filters = parseFilters({ format: "csv", group: "host", minutes: "5" });
   const history = createMetricHistory();
   history.record(sample(now));
@@ -51,19 +68,29 @@ test("Export validates filters and writes CSV decimals, empty cells and UTC", as
   assert.doesNotMatch(content, /Latência|private/);
 });
 
-test("Excel keeps values numeric and preserves missing data", async t => {
+test("Excel keeps values numeric and preserves missing data", async (t) => {
   let ExcelJS;
-  try { ExcelJS = require("exceljs"); }
-  catch (error) {
-    if (error.code === "MODULE_NOT_FOUND" && error.message.startsWith("Cannot find module 'exceljs'"))
+  try {
+    ExcelJS = require("exceljs");
+  } catch (error) {
+    if (
+      error.code === "MODULE_NOT_FOUND" &&
+      error.message.startsWith("Cannot find module 'exceljs'")
+    )
       return t.skip("Agent dependencies are required");
     throw error;
   }
   const history = createMetricHistory();
   for (let i = 239; i >= 0; i--) history.record(sample(now - i * 15000));
-  const [file, csv] = await Promise.all(["xlsx", "csv"].map(format =>
-    buildFile(history.select(parseFilters({ group: "host", minutes: "60", format }), now), format, now),
-  ));
+  const [file, csv] = await Promise.all(
+    ["xlsx", "csv"].map((format) =>
+      buildFile(
+        history.select(parseFilters({ group: "host", minutes: "60", format }), now),
+        format,
+        now,
+      ),
+    ),
+  );
   assert.equal(file.count, 240);
   assert.equal(csv.count, 240);
   assert.equal(Buffer.from(csv.content, "base64").toString().split("\r\n").length, 241);

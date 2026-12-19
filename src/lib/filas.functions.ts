@@ -148,7 +148,11 @@ export const deleteFila = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
-    return await authenticatedAgentFetch<{ ok: true; applicationPending?: boolean }>(context, `/filas/${data.name}`, { method: "DELETE", tenantId });
+    return await authenticatedAgentFetch<{ ok: true; applicationPending?: boolean }>(
+      context,
+      `/filas/${data.name}`,
+      { method: "DELETE", tenantId },
+    );
   });
 
 export const toggleFilaAtivo = createServerFn({ method: "POST" })
@@ -156,11 +160,15 @@ export const toggleFilaAtivo = createServerFn({ method: "POST" })
   .validator((d: unknown) => ToggleFilaAtivoInput.parse(d))
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
-    return await authenticatedAgentFetch<{ ok: true; applicationPending?: boolean }>(context, `/filas/${data.name}/ativo`, {
-      method: "PUT",
-      tenantId,
-      body: { ativo: data.ativo },
-    });
+    return await authenticatedAgentFetch<{ ok: true; applicationPending?: boolean }>(
+      context,
+      `/filas/${data.name}/ativo`,
+      {
+        method: "PUT",
+        tenantId,
+        body: { ativo: data.ativo },
+      },
+    );
   });
 
 export const getFilaAgentes = createServerFn({ method: "GET" })
@@ -204,16 +212,12 @@ export const addFilaAgente = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
-    return await authenticatedAgentFetch<MemberResult>(
-      context,
-      `/filas/${data.name}/agentes`,
-      {
-        method: "POST",
-        tenantId,
-        timeoutMs: 25_000,
-        body: { ramal: data.ramal, penalty: data.penalty },
-      },
-    );
+    return await authenticatedAgentFetch<MemberResult>(context, `/filas/${data.name}/agentes`, {
+      method: "POST",
+      tenantId,
+      timeoutMs: 25_000,
+      body: { ramal: data.ramal, penalty: data.penalty },
+    });
   });
 
 export const removeFilaAgente = createServerFn({ method: "POST" })
@@ -228,11 +232,15 @@ export const removeFilaAgente = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
-    return await authenticatedAgentFetch<MemberResult>(context, `/filas/agentes/${data.agente_id}`, {
-      method: "DELETE",
-      tenantId,
-      timeoutMs: 25_000,
-    });
+    return await authenticatedAgentFetch<MemberResult>(
+      context,
+      `/filas/agentes/${data.agente_id}`,
+      {
+        method: "DELETE",
+        tenantId,
+        timeoutMs: 25_000,
+      },
+    );
   });
 
 export const setFilaAgentePenalty = createServerFn({ method: "POST" })
@@ -248,10 +256,14 @@ export const setFilaAgentePenalty = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const tenantId = await resolveTenantId(context.token, data.tenant_id);
-    return await authenticatedAgentFetch<MemberResult>(context, `/filas/agentes/${data.agente_id}`, {
-      method: "PUT",
-      tenantId,
-      timeoutMs: 25_000,
-      body: { penalty: data.penalty },
-    });
+    return await authenticatedAgentFetch<MemberResult>(
+      context,
+      `/filas/agentes/${data.agente_id}`,
+      {
+        method: "PUT",
+        tenantId,
+        timeoutMs: 25_000,
+        body: { penalty: data.penalty },
+      },
+    );
   });

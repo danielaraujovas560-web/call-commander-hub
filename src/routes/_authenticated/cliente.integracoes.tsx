@@ -209,7 +209,7 @@ function BaileysQrCard({ integracaoId, tenantId }: { integracaoId: number; tenan
     statusFn({ data: { id: integracaoId, tenant_id: tenantId } })
       .then(setState)
       .catch(() => {});
-  }, [integracaoId, tenantId]);
+  }, [integracaoId, tenantId, statusFn]);
 
   useEffect(() => {
     if (state.status !== "connecting" && state.status !== "qr_ready") return;
@@ -222,19 +222,21 @@ function BaileysQrCard({ integracaoId, tenantId }: { integracaoId: number; tenan
           toast.success(`WhatsApp conectado (${updated.numero || "OK"})!`);
           void qc.invalidateQueries({ queryKey: ["integracoes", tenantId] });
         }
-      } catch (_) {}
+      } catch {
+        // O próximo polling tenta obter o status novamente.
+      }
     }, 2500);
 
     return () => clearInterval(timer);
-  }, [state.status, integracaoId, tenantId]);
+  }, [state.status, integracaoId, tenantId, statusFn, qc]);
 
   async function handleConectar() {
     setLoading(true);
     try {
       const res = await conectarFn({ data: { id: integracaoId, tenant_id: tenantId } });
       setState(res);
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao gerar QR Code");
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Erro ao gerar QR Code");
     } finally {
       setLoading(false);
     }
@@ -247,8 +249,8 @@ function BaileysQrCard({ integracaoId, tenantId }: { integracaoId: number; tenan
       setState(res);
       toast.info("Sessão WhatsApp desconectada.");
       void qc.invalidateQueries({ queryKey: ["integracoes", tenantId] });
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao desconectar");
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Erro ao desconectar");
     } finally {
       setLoading(false);
     }
@@ -263,8 +265,8 @@ function BaileysQrCard({ integracaoId, tenantId }: { integracaoId: number; tenan
       });
       toast.success("Mensagem de teste enviada!");
       setTelefoneTeste("");
-    } catch (err: any) {
-      toast.error(err?.message || "Falha no envio de teste");
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Falha no envio de teste");
     } finally {
       setEnviandoTeste(false);
     }
@@ -439,7 +441,8 @@ function ItemDialog({
     },
     onSuccess: async (res) => {
       await qc.invalidateQueries({ queryKey: ["integracoes", tenantId] });
-      if (res.cleanupPending) toast.warning("Integração salva. Encerramento do Baileys não confirmado.");
+      if (res.cleanupPending)
+        toast.warning("Integração salva. Encerramento do Baileys não confirmado.");
       else toast.success(editing ? "Integração atualizada" : "Integração criada");
 
       // Se acabou de criar um Baileys, mantém o modal aberto e libera o QR Code imediatamente
@@ -946,7 +949,8 @@ function ClienteIntegracoes() {
     mutationFn: (id: number) => deleteFn({ data: { id, tenant_id: tenantId } }),
     onSuccess: async (res) => {
       await qc.invalidateQueries({ queryKey: ["integracoes", tenantId] });
-      if (res.cleanupPending) toast.warning("Integração excluída. Encerramento do Baileys não confirmado.");
+      if (res.cleanupPending)
+        toast.warning("Integração excluída. Encerramento do Baileys não confirmado.");
       else toast.success("Integração excluída");
       setDeleting(null);
     },

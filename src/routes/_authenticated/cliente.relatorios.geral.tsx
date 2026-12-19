@@ -90,7 +90,7 @@ function Page() {
           }
         }
       } else {
-        blob = new Blob([response as any], { type: "audio/wav" });
+        throw new Error("Resposta de gravação inválida");
       }
 
       // Executa o download com o nome real dinâmico
@@ -161,7 +161,7 @@ function Page() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((r: any) => (
+              {rows.map((r) => (
                 <TableRow key={r.id} className="h-10">
                   <TableCell className="font-mono text-xs">{r.linkedid}</TableCell>
                   <TableCell className="font-mono">{r.agente}</TableCell>
@@ -177,7 +177,7 @@ function Page() {
                       variant={r.status === "ANSWER" ? "default" : "secondary"}
                       className="whitespace-nowrap"
                     >
-                      {getStatusLabel(r.status)}
+                      {getStatusLabel(r.status ?? "")}
                     </Badge>
                   </TableCell>
                   <TableCell className="text-xs">{formatarDataHora(r.date_time)}</TableCell>

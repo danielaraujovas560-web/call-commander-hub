@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import JsSIP from "jssip";
+import type { RTCSessionEvent } from "jssip/lib/UA";
+import type { PeerConnectionEvent, RTCSession } from "jssip/lib/RTCSession";
 
 export type PhoneState = "idle" | "registering" | "registered" | "failed";
 export type CallState = "idle" | "calling" | "ringing" | "incoming" | "active" | "ended";
@@ -13,10 +15,8 @@ export type SipCreds = {
 
 export function useJsSipPhone(creds: SipCreds | null) {
   const uaRef = useRef<JsSIP.UA | null>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const sessionRef = useRef<any>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const socketRef = useRef<any>(null);
+  const sessionRef = useRef<RTCSession | null>(null);
+  const socketRef = useRef<(JsSIP.WebSocketInterface & { _ws?: WebSocket | null }) | null>(null);
 
   const remoteAudioRef = useRef<HTMLAudioElement>(null);
   const remoteVideoRef = useRef<HTMLVideoElement>(null);
@@ -84,7 +84,7 @@ export function useJsSipPhone(creds: SipCreds | null) {
       setPhoneState("failed");
     });
 
-    ua.on("newRTCSession", (e: any) => {
+    ua.on("newRTCSession", (e: RTCSessionEvent) => {
       const session = e.session;
 
       if (sessionRef.current) {
@@ -137,8 +137,8 @@ export function useJsSipPhone(creds: SipCreds | null) {
       session.on("ended", finish);
       session.on("failed", finish);
 
-      const attachTrackHandling = (pc: any) => {
-        pc.addEventListener("track", (ev: any) => {
+      const attachTrackHandling = (pc: RTCPeerConnection) => {
+        pc.addEventListener("track", (ev: RTCTrackEvent) => {
           const remoteStream = ev.streams?.[0] ?? new MediaStream([ev.track]);
           if (ev.track.kind === "audio" && remoteAudioRef.current) {
             remoteAudioRef.current.srcObject = remoteStream;
@@ -172,7 +172,7 @@ export function useJsSipPhone(creds: SipCreds | null) {
       if (session.connection) {
         attachTrackHandling(session.connection);
       } else {
-        session.on("peerconnection", (data: any) => {
+        session.on("peerconnection", (data: PeerConnectionEvent) => {
           attachTrackHandling(data.peerconnection);
         });
       }
@@ -191,7 +191,9 @@ export function useJsSipPhone(creds: SipCreds | null) {
       if (sessionRef.current) {
         try {
           sessionRef.current.terminate();
-        } catch {}
+        } catch {
+          // A liberação dos demais recursos deve continuar mesmo se a sessão já terminou.
+        }
 
         sessionRef.current = null;
       }
@@ -201,11 +203,15 @@ export function useJsSipPhone(creds: SipCreds | null) {
 
       try {
         ua.stop();
-      } catch {}
+      } catch {
+        // O agente pode já estar parado; continue liberando os recursos locais.
+      }
 
       try {
         socket.disconnect();
-      } catch {}
+      } catch {
+        // O socket pode já estar desconectado.
+      }
 
       if (uaRef.current === ua) {
         uaRef.current = null;
@@ -345,17 +351,15 @@ export function useJsSipPhone(creds: SipCreds | null) {
             12000,
           );
           try {
-            const started = session.renegotiate(
-              {
-                rtcOfferConstraints: { offerToReceiveAudio: true, offerToReceiveVideo: true },
-                eventHandlers: {
-                  succeeded: () => done(),
-                  failed: (event: any) =>
-                    done(new Error(event?.cause || "Falha ao negociar vídeo")),
-                },
+            const options = {
+              rtcOfferConstraints: { offerToReceiveAudio: true, offerToReceiveVideo: true },
+              eventHandlers: {
+                succeeded: () => done(),
+                failed: (event: { cause?: string } | undefined) =>
+                  done(new Error(event?.cause || "Falha ao negociar vídeo")),
               },
-              () => done(),
-            );
+            };
+            const started = session.renegotiate(options, () => done());
             if (started === false)
               done(new Error("Não foi possível iniciar a negociação de vídeo"));
           } catch (error) {
@@ -410,7 +414,7 @@ export function useJsSipPhone(creds: SipCreds | null) {
       for (let index = 0; index < sequence.length; index += 1) {
         if (sessionRef.current !== session || !session.isEstablished()) return false;
         session.sendDTMF(sequence[index], {
-          transportType: "RFC2833",
+          transportType: JsSIP.C.DTMF_TRANSPORT.RFC2833,
           duration: 160,
           interToneGap: 500,
         });
@@ -498,7 +502,9 @@ export function useJsSipPhone(creds: SipCreds | null) {
     if (!ua.isRegistered()) {
       try {
         ua.stop();
-      } catch {}
+      } catch {
+        // O agente pode já estar parado; continue liberando os recursos locais.
+      }
 
       const socket = socketRef.current;
 
@@ -506,7 +512,9 @@ export function useJsSipPhone(creds: SipCreds | null) {
         if (socket?._ws && socket._ws.readyState !== WebSocket.CLOSED) {
           socket.disconnect();
         }
-      } catch {}
+      } catch {
+        // O socket pode já estar desconectado.
+      }
 
       if (uaRef.current === ua) {
         uaRef.current = null;
@@ -525,7 +533,9 @@ export function useJsSipPhone(creds: SipCreds | null) {
 
         try {
           ua.stop();
-        } catch {}
+        } catch {
+          // O agente pode já estar parado; finalize o logout mesmo assim.
+        }
 
         const socket = socketRef.current;
 
@@ -533,7 +543,9 @@ export function useJsSipPhone(creds: SipCreds | null) {
           if (socket?._ws && socket._ws.readyState !== WebSocket.CLOSED) {
             socket.disconnect();
           }
-        } catch {}
+        } catch {
+          // O socket pode já estar desconectado.
+        }
 
         if (uaRef.current === ua) {
           uaRef.current = null;

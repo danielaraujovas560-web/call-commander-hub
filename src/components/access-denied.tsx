@@ -1,4 +1,9 @@
-import { ErrorComponent, Link, useRouterState, type ErrorComponentProps } from "@tanstack/react-router";
+import {
+  ErrorComponent,
+  Link,
+  useRouterState,
+  type ErrorComponentProps,
+} from "@tanstack/react-router";
 import { ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
@@ -9,9 +14,14 @@ export class AccessDeniedError extends Error {
   }
 }
 
-export function AccessDenied({ message = "Você não possui permissão para acessar esta página." }: { message?: string }) {
+export function AccessDenied({
+  message = "Você não possui permissão para acessar esta página.",
+}: {
+  message?: string;
+}) {
   const inCliente = useRouterState({
-    select: ({ location }) => location.pathname === "/cliente" || location.pathname.startsWith("/cliente/"),
+    select: ({ location }) =>
+      location.pathname === "/cliente" || location.pathname.startsWith("/cliente/"),
   });
 
   return (

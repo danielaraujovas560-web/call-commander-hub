@@ -35,11 +35,13 @@ router.post("/tenants", requireAdmin, async (req, res) => {
   if (!Number.isSafeInteger(tenant) || tenant < 1 || typeof nome !== "string" || !nome.trim())
     return res.status(400).json({ error: "id e nome obrigatórios" });
   try {
-    await auditedWrite(pool, req, res, async conn => {
+    await auditedWrite(pool, req, res, async (conn) => {
       const [rows] = await conn.query("SELECT id FROM tenants WHERE id=? FOR UPDATE", [tenant]);
       const operation = rows.length ? "update" : "create";
       const mutation = await prepareMutation(conn, req, "tenants.upsert", tenant, {
-        operation, specAction: "tenants." + operation, context: { auditTenant: tenant },
+        operation,
+        specAction: "tenants." + operation,
+        context: { auditTenant: tenant },
       });
       const name = nome.trim().slice(0, 50);
       if (rows.length) await conn.query("UPDATE tenants SET nome=? WHERE id=?", [name, tenant]);
@@ -47,7 +49,9 @@ router.post("/tenants", requireAdmin, async (req, res) => {
       return { mutation };
     });
     res.json({ ok: true });
-  } catch (error) { return writeError(res, error); }
+  } catch (error) {
+    return writeError(res, error);
+  }
 });
 
 router.get("/tenants", requireAdmin, async (_req, res) => {

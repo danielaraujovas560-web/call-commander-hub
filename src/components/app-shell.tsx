@@ -31,6 +31,7 @@ import {
   Settings,
   Brain,
   Plug,
+  type LucideIcon,
 } from "lucide-react";
 
 import { setStoredToken } from "@/lib/auth/attach-auth";
@@ -81,9 +82,13 @@ export function AppShell({ children }: { children: ReactNode }) {
   // Se o caminho começar com /cliente, exibe a Sidebar do Cliente
   const isClienteRoute = pathname === "/cliente" || pathname.startsWith("/cliente/");
 
-  const recordLogout=useServerFn(logoutAudit);
+  const recordLogout = useServerFn(logoutAudit);
   async function handleLogout() {
-    try{await Promise.race([recordLogout(),new Promise(resolve=>setTimeout(resolve,2500))]);}catch{}
+    try {
+      await Promise.race([recordLogout(), new Promise((resolve) => setTimeout(resolve, 2500))]);
+    } catch {
+      // Uma falha de auditoria não deve impedir o encerramento da sessão local.
+    }
     await queryClient.cancelQueries();
     queryClient.clear();
     setStoredToken(null);
@@ -155,7 +160,7 @@ function MainSidebar({
       </nav>
 
       <div className="shrink-0 space-y-1 border-t p-3">
-        {isAdmin && <AdminNotificationBell key={pathname}/>}
+        {isAdmin && <AdminNotificationBell key={pathname} />}
         <Button variant="ghost" className="w-full justify-start" onClick={onLogout}>
           <LogOut className="mr-2 h-4 w-4" />
           Sair
@@ -166,7 +171,15 @@ function MainSidebar({
 }
 
 // ---------- cliente-scoped sidebar ----------
-function ClienteSidebar({ pathname, isAdmin, onLogout }: { pathname: string; isAdmin: boolean; onLogout: () => void }) {
+function ClienteSidebar({
+  pathname,
+  isAdmin,
+  onLogout,
+}: {
+  pathname: string;
+  isAdmin: boolean;
+  onLogout: () => void;
+}) {
   const fnGetCliente = useServerFn(getClienteByTenant);
   const fnGetConfiguracoes = useServerFn(getConfiguracoes);
 
@@ -236,7 +249,7 @@ function ClienteSidebar({ pathname, isAdmin, onLogout }: { pathname: string; isA
     },
   ] as const;
 
-  const renderItem = (item: { to: string; label: string; icon: any; exact?: boolean }) => {
+  const renderItem = (item: { to: string; label: string; icon: LucideIcon; exact?: boolean }) => {
     const Icon = item.icon;
     const active = item.exact
       ? pathname === item.to
@@ -287,7 +300,7 @@ function ClienteSidebar({ pathname, isAdmin, onLogout }: { pathname: string; isA
       </nav>
 
       <div className="shrink-0 space-y-1 border-t p-3">
-        {isAdmin && <AdminNotificationBell key={pathname}/>}
+        {isAdmin && <AdminNotificationBell key={pathname} />}
         <Button variant="ghost" className="w-full justify-start" onClick={onLogout}>
           <LogOut className="mr-2 h-4 w-4" />
           Sair

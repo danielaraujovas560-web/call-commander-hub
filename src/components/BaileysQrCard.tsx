@@ -46,7 +46,9 @@ export function BaileysQrCard({ integracaoId }: BaileysQrCardProps) {
         if (updated.status === "connected") {
           toast.success(`WhatsApp conectado (${updated.numero || "OK"})!`);
         }
-      } catch (_) {}
+      } catch {
+        // O próximo polling tenta obter o status novamente.
+      }
     }, 2500);
 
     return () => clearInterval(timer);
@@ -57,8 +59,8 @@ export function BaileysQrCard({ integracaoId }: BaileysQrCardProps) {
     try {
       const res = await conectarBaileysFn({ data: { integracaoId } });
       setState(res);
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao gerar QR Code");
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Erro ao gerar QR Code");
     } finally {
       setLoading(false);
     }
@@ -70,8 +72,8 @@ export function BaileysQrCard({ integracaoId }: BaileysQrCardProps) {
       const res = await desconectarBaileysFn({ data: { integracaoId } });
       setState(res);
       toast.info("Sessão WhatsApp desconectada.");
-    } catch (err: any) {
-      toast.error(err?.message || "Erro ao desconectar");
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Erro ao desconectar");
     } finally {
       setLoading(false);
     }
@@ -84,8 +86,8 @@ export function BaileysQrCard({ integracaoId }: BaileysQrCardProps) {
       await testarBaileysFn({ data: { integracaoId, telefone: telefoneTeste } });
       toast.success("Mensagem de teste enviada!");
       setTelefoneTeste("");
-    } catch (err: any) {
-      toast.error(err?.message || "Falha no envio de teste");
+    } catch (err) {
+      toast.error(err instanceof Error && err.message ? err.message : "Falha no envio de teste");
     } finally {
       setEnviandoTeste(false);
     }

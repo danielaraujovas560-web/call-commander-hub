@@ -76,7 +76,7 @@ function ClientesPage() {
 
   const clientes = data?.clientes ?? [];
 
-  const handleAcessarTenant = async (rawTenantId: any) => {
+  const handleAcessarTenant = async (rawTenantId: number) => {
     const tenantId = Number(rawTenantId);
 
     try {
@@ -330,7 +330,8 @@ function DeleteButton({ cliente, onDone }: { cliente: Cliente; onDone: () => voi
   const mut = useMutation({
     mutationFn: () => fn({ data: { id: cliente.id } }),
     onSuccess: (result) => {
-      if (result.cleanupPending) toast.warning("Cliente removido. Confira os agentes das filas no servidor.");
+      if (result.cleanupPending)
+        toast.warning("Cliente removido. Confira os agentes das filas no servidor.");
       else toast.success("Cliente removido");
       setOpen(false);
       onDone();
@@ -482,7 +483,13 @@ function EditClienteDialog({ cliente, onDone }: { cliente: Cliente; onDone: () =
 
   const mut = useMutation({
     mutationFn: () => {
-      const patch: any = { id: cliente.id };
+      const patch: {
+        id: string;
+        cnpj?: string;
+        razao_social?: string;
+        email?: string;
+        ativo?: boolean;
+      } = { id: cliente.id };
       if (form.cnpj !== cliente.cnpj) patch.cnpj = form.cnpj;
       if (form.razao_social !== cliente.razao_social) patch.razao_social = form.razao_social;
       if (form.email !== cliente.email) patch.email = form.email;

@@ -4,8 +4,30 @@ import { isIP } from "node:net";
 import { getRequest } from "@tanstack/react-start/server";
 
 // Only enable the configured header when the ingress overwrites it and direct access is blocked.
-function auditHeaders(secret:string,method:string,path:string):Record<string,string>{
- try{const req=getRequest();if(!req)return {};const configured=process.env.AUDIT_TRUSTED_IP_HEADER?.toLowerCase();const raw=configured?req.headers.get(configured)?.trim():undefined;const ip=raw&&isIP(raw)?raw:"";const agent=(req.headers.get("user-agent")||"").replace(/[\x00-\x1f\x7f]/g,"").slice(0,512);const ts=String(Math.floor(Date.now()/1000));const sig=createHmac("sha256",secret).update(JSON.stringify([ts,method,path,ip,agent])).digest("hex");return {"X-Audit-Timestamp":ts,"X-Audit-IP":ip,"X-Audit-Agent":agent,"X-Audit-Signature":sig};}catch{return {};}
+function auditHeaders(secret: string, method: string, path: string): Record<string, string> {
+  try {
+    const req = getRequest();
+    if (!req) return {};
+    const configured = process.env.AUDIT_TRUSTED_IP_HEADER?.toLowerCase();
+    const raw = configured ? req.headers.get(configured)?.trim() : undefined;
+    const ip = raw && isIP(raw) ? raw : "";
+    const agent = (req.headers.get("user-agent") || "")
+      // eslint-disable-next-line no-control-regex -- Remove controles ASCII do cabeçalho antes de assinar.
+      .replace(/[\x00-\x1f\x7f]/g, "")
+      .slice(0, 512);
+    const ts = String(Math.floor(Date.now() / 1000));
+    const sig = createHmac("sha256", secret)
+      .update(JSON.stringify([ts, method, path, ip, agent]))
+      .digest("hex");
+    return {
+      "X-Audit-Timestamp": ts,
+      "X-Audit-IP": ip,
+      "X-Audit-Agent": agent,
+      "X-Audit-Signature": sig,
+    };
+  } catch {
+    return {};
+  }
 }
 
 // HMAC-signed client for talking to the user's PABX mini-agent.
@@ -23,20 +45,35 @@ function getConfig() {
   return { url: normalized.replace(/\/$/, ""), secret };
 }
 
-function signRequest(secret: string, method: string, path: string, body: string,
-  headers: Record<string, string>) {
+function signRequest(
+  secret: string,
+  method: string,
+  path: string,
+  body: string,
+  headers: Record<string, string>,
+) {
   const timestamp = String(Math.floor(Date.now() / 1000));
   const nonce = randomBytes(24).toString("hex");
   const hash = (value: string) => createHash("sha256").update(value).digest("hex");
   const bodyHash = hash(body);
-  const payload = JSON.stringify(["pabx-v2", timestamp, nonce, method.toUpperCase(), path, bodyHash,
-    headers["X-Tenant-Id"] || "", hash(headers.Authorization || ""), headers["X-Audit-Signature"] || ""]);
+  const payload = JSON.stringify([
+    "pabx-v2",
+    timestamp,
+    nonce,
+    method.toUpperCase(),
+    path,
+    bodyHash,
+    headers["X-Tenant-Id"] || "",
+    hash(headers.Authorization || ""),
+    headers["X-Audit-Signature"] || "",
+  ]);
   headers["X-Timestamp"] = timestamp;
   headers["X-Request-Nonce"] = nonce;
   headers["X-Signature-V2"] = createHmac("sha256", secret).update(payload).digest("hex");
   // The panel can hot-reload before the previous process is restarted.
   headers["X-Signature"] = createHmac("sha256", secret)
-    .update(`${timestamp}.${method.toUpperCase()}.${path}.${bodyHash}`).digest("hex");
+    .update(`${timestamp}.${method.toUpperCase()}.${path}.${bodyHash}`)
+    .digest("hex");
 }
 
 export async function agentFetch<T = unknown>(
@@ -61,7 +98,7 @@ export async function agentFetch<T = unknown>(
   const fullPath = path.startsWith("/") ? path : `/${path}`;
 
   const headers: Record<string, string> = {
-    ...auditHeaders(secret,method,fullPath),
+    ...auditHeaders(secret, method, fullPath),
     "Content-Type": "application/json",
   };
   if (options.tenantId != null) headers["X-Tenant-Id"] = String(options.tenantId);
@@ -127,7 +164,7 @@ export async function agentDownload(
   const fullPath = path.startsWith("/") ? path : `/${path}`;
 
   const headers: Record<string, string> = {
-    ...auditHeaders(secret,method,fullPath),
+    ...auditHeaders(secret, method, fullPath),
   };
 
   if (options.tenantId != null) {

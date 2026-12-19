@@ -33,7 +33,7 @@ export const Route = createFileRoute("/_authenticated/admin/blacklist")({
 });
 
 const date = new Date();
-const dateNow = date.toLocaleDateString("sv-SE"); 
+const dateNow = date.toLocaleDateString("sv-SE");
 
 function BlacklistPage() {
   const { firewall } = Route.useLoaderData();
@@ -78,7 +78,8 @@ function BlacklistPage() {
         },
       });
 
-      if (result.applicationPending) toast.warning("IP cadastrado. Bloqueio no servidor não confirmado.");
+      if (result.applicationPending)
+        toast.warning("IP cadastrado. Bloqueio no servidor não confirmado.");
       setIp("");
       setMotivo("");
       setOpen(false);
@@ -96,7 +97,8 @@ function BlacklistPage() {
       const result = await deleteFirewall({
         data: { id, ip, tipo },
       });
-      if (result.applicationPending) toast.warning("Registro removido. Liberação no servidor não confirmada.");
+      if (result.applicationPending)
+        toast.warning("Registro removido. Liberação no servidor não confirmada.");
 
       await router.invalidate();
     } catch (error) {

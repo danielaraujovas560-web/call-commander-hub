@@ -1,5 +1,5 @@
 const { auditedWrite, invalid, writeError } = require("../services/audited-write");
-const {prepareMutation,commitMutation}=require("../services/audit-transaction");
+const { prepareMutation, commitMutation } = require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const { randomUUID } = require("crypto");
@@ -74,7 +74,9 @@ router.post("/admin/users", requireAdmin, async (req, res) => {
     if (tenant_id != null) {
       if (!Number.isSafeInteger(tenant_id) || tenant_id < 1)
         throw invalid(400, "Cliente inválido.");
-      const [tenants] = await conn.query("SELECT id FROM tenants WHERE id=? FOR UPDATE", [tenant_id]);
+      const [tenants] = await conn.query("SELECT id FROM tenants WHERE id=? FOR UPDATE", [
+        tenant_id,
+      ]);
       if (!tenants.length) throw invalid(404, "Cliente não encontrado.");
       await conn.query(
         "INSERT INTO tenants_link (id, user_id, tenant_id, label, is_default) VALUES (?, ?, ?, ?, 1)",
@@ -82,7 +84,8 @@ router.post("/admin/users", requireAdmin, async (req, res) => {
       );
     }
     const mutation = await prepareMutation(conn, req, "users.create", uid, {
-      operation: "create", context: { auditTenant: tenant_id },
+      operation: "create",
+      context: { auditTenant: tenant_id },
     });
     await commitMutation(conn, req, res, mutation);
     res.json({ ok: true, id: uid });
@@ -100,8 +103,10 @@ router.post("/admin/users/:id/delete", requireAdmin, async (req, res) => {
     return res.status(400).json({ error: "Você não pode remover sua própria conta." });
   }
   try {
-    await auditedWrite(pool, req, res, async conn => {
-      const mutation = await prepareMutation(conn, req, "users.delete", userId, { operation: "delete" });
+    await auditedWrite(pool, req, res, async (conn) => {
+      const mutation = await prepareMutation(conn, req, "users.delete", userId, {
+        operation: "delete",
+      });
       await conn.query("DELETE FROM profiles WHERE id = ?", [userId]);
       return { mutation };
     });
@@ -118,18 +123,20 @@ router.post("/admin/users/:id/role", requireAdmin, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"users.role",userId,{operation:"update"});
+    const mutation = await prepareMutation(conn, req, "users.role", userId, {
+      operation: "update",
+    });
     await conn.query("DELETE FROM user_roles WHERE user_id = ?", [userId]);
     await conn.query("INSERT INTO user_roles (id, user_id, role) VALUES (?, ?, ?)", [
       randomUUID(),
       userId,
       role,
     ]);
-    await commitMutation(conn,req,res,mutation,{newId:userId});
+    await commitMutation(conn, req, res, mutation, { newId: userId });
     res.json({ ok: true });
   } catch (e) {
     await conn.rollback();
-    res.status(e.status||500).json({ error: String(e.message || e) });
+    res.status(e.status || 500).json({ error: String(e.message || e) });
   } finally {
     conn.release();
   }
@@ -141,7 +148,9 @@ router.put("/admin/users/:id", requireAdmin, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"users.update",userId,{operation:"update"});
+    const mutation = await prepareMutation(conn, req, "users.update", userId, {
+      operation: "update",
+    });
     const sets = [];
     const vals = [];
     if (email !== undefined) {
@@ -169,11 +178,11 @@ router.put("/admin/users/:id", requireAdmin, async (req, res) => {
         role,
       ]);
     }
-    await commitMutation(conn,req,res,mutation,{newId:userId});
+    await commitMutation(conn, req, res, mutation, { newId: userId });
     res.json({ ok: true });
   } catch (e) {
     await conn.rollback();
-    res.status(e.status||400).json({ error: String(e.message || e) });
+    res.status(e.status || 400).json({ error: String(e.message || e) });
   } finally {
     conn.release();
   }

@@ -25,12 +25,14 @@ async function requireJwt(req, res, next) {
   req.accessExpiry = claims.exp;
   req.sessionKey = key;
   if (access.type === "ramal") {
-    if (!softphoneRoute(req.method, req.path)) return res.status(403).json({ error: "Rota restrita." });
+    if (!softphoneRoute(req.method, req.path))
+      return res.status(403).json({ error: "Rota restrita." });
     req.ramalEndpointId = claims.sub;
     req.ramalTenantId = Number(claims.tenant_id);
     req.ramalSessionId = claims.sid;
   } else {
-    if (req.directSoftphone) return res.status(403).json({ error: "Assinatura do painel obrigatória." });
+    if (req.directSoftphone)
+      return res.status(403).json({ error: "Assinatura do painel obrigatória." });
     req.userId = claims.sub;
     req.role = access.role;
     req.roleVerified = true;

@@ -58,3 +58,11 @@ export const getEventLabel = (value: string) =>
 
 export const getReasonLabel = (value: string) =>
   reasonOptions.find((o) => o.value === value)?.label ?? value;
+
+export const notaColors: Record<number, string> = {
+  1: "bg-[#EF4444] text-white hover:bg-[#EF4444]/90 border-transparent",
+  2: "bg-[#F97316] text-white hover:bg-[#F97316]/90 border-transparent",
+  3: "bg-[#EAB308] text-black hover:bg-[#EAB308]/90 border-transparent",
+  4: "bg-[#84CC16] text-black hover:bg-[#84CC16]/90 border-transparent",
+  5: "bg-[#22C55E] text-white hover:bg-[#22C55E]/90 border-transparent",
+};

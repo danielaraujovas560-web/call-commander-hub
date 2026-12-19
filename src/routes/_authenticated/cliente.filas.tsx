@@ -98,7 +98,8 @@ function FilasPage() {
   const delMut = useMutation({
     mutationFn: (name: string) => delFn({ data: { name, tenant_id: tenantId } }),
     onSuccess: (result) => {
-      if (result.applicationPending) toast.warning("Fila removida no banco. Confira a aplicação no servidor.");
+      if (result.applicationPending)
+        toast.warning("Fila removida no banco. Confira a aplicação no servidor.");
       else toast.success("Fila removida");
       qc.invalidateQueries({ queryKey: ["filas", tenantId] });
     },
@@ -110,7 +111,8 @@ function FilasPage() {
     mutationFn: ({ name, ativo }: { name: string; ativo: boolean }) =>
       toggleFilaAtivoFn({ data: { name, ativo, tenant_id: tenantId } }),
     onSuccess: (result) => {
-      if (result.applicationPending) toast.warning("Fila atualizada no banco. Confira a aplicação no servidor.");
+      if (result.applicationPending)
+        toast.warning("Fila atualizada no banco. Confira a aplicação no servidor.");
       else toast.success("Fila atualizada");
       qc.invalidateQueries({
         queryKey: ["filas", tenantId],
@@ -299,7 +301,10 @@ function AgentesDialog({
       }),
     onSuccess: (result) => {
       if (result.applied === "confirmed") toast.success("Agente adicionado");
-      else toast.warning("Alteração salva no banco. Aplicação na fila ainda não confirmada. Confira a auditoria.");
+      else
+        toast.warning(
+          "Alteração salva no banco. Aplicação na fila ainda não confirmada. Confira a auditoria.",
+        );
       invalidateAll();
       setNovoRamal("");
       setNovaPrioridade(0);
@@ -313,7 +318,10 @@ function AgentesDialog({
       removeFn({ data: { tenant_id: tenantId, agente_id: agenteId } }),
     onSuccess: (result) => {
       if (result.applied === "confirmed") toast.success("Agente removido");
-      else toast.warning("Alteração salva no banco. Aplicação na fila ainda não confirmada. Confira a auditoria.");
+      else
+        toast.warning(
+          "Alteração salva no banco. Aplicação na fila ainda não confirmada. Confira a auditoria.",
+        );
       invalidateAll();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -325,7 +333,10 @@ function AgentesDialog({
       penaltyFn({ data: { tenant_id: tenantId, agente_id: vars.agenteId, penalty: vars.penalty } }),
     onSuccess: (result) => {
       if (result.applied === "confirmed") toast.success("Prioridade atualizada");
-      else toast.warning("Alteração salva no banco. Aplicação na fila ainda não confirmada. Confira a auditoria.");
+      else
+        toast.warning(
+          "Alteração salva no banco. Aplicação na fila ainda não confirmada. Confira a auditoria.",
+        );
       invalidateAll();
     },
     onError: (e: Error) => toast.error(e.message),
@@ -672,11 +683,15 @@ function FilaFormDialog({
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="musiconhold-default">Padrão do Sistema</SelectItem>
-                {mohAudios.map((audio: any) => (
-                  <SelectItem key={audio.audio_identifier} value={audio.moh_name}>
-                    {audio.display_name}
-                  </SelectItem>
-                ))}
+                {mohAudios.flatMap((audio) =>
+                  audio.moh_name
+                    ? [
+                        <SelectItem key={audio.audio_identifier} value={audio.moh_name}>
+                          {audio.display_name}
+                        </SelectItem>,
+                      ]
+                    : [],
+                )}
               </SelectContent>
             </Select>
           </div>
@@ -822,9 +837,9 @@ function FilaFormDialog({
                     <SelectValue placeholder="Selecione o tronco" />
                   </SelectTrigger>
                   <SelectContent>
-                    {troncos.map((t: any) => (
-                      <SelectItem key={t.name} value={t.name}>
-                        {t.display_name || t.nome || t.name}
+                    {troncos.map((t) => (
+                      <SelectItem key={t.tronco_pjsip} value={t.tronco_pjsip}>
+                        {t.nome || t.tronco_pjsip}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -844,7 +859,7 @@ function FilaFormDialog({
                   <SelectValue placeholder="Selecione a integração" />
                 </SelectTrigger>
                 <SelectContent>
-                  {integracoes.map((intg: any) => (
+                  {integracoes.map((intg) => (
                     <SelectItem key={intg.id} value={String(intg.id)}>
                       {intg.nome}
                     </SelectItem>

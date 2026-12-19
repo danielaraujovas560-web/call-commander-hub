@@ -1,5 +1,5 @@
 const { panelUser } = require("../services/audited-write");
-const {prepareMutation,commitMutation}=require("../services/audit-transaction");
+const { prepareMutation, commitMutation } = require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -113,7 +113,9 @@ router.post("/troncos", panelUser, async (req, res) => {
       ],
     );
 
-    const mutation = await prepareMutation(conn, req, "trunks.create", pjsipName, { operation: "create" });
+    const mutation = await prepareMutation(conn, req, "trunks.create", pjsipName, {
+      operation: "create",
+    });
     await commitMutation(conn, req, res, mutation);
     amiPjsipReload();
     res.json({ ok: true, tronco_pjsip: pjsipName });
@@ -135,7 +137,9 @@ router.put("/troncos/:pjsip", panelUser, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"trunks.update",pjsip,{operation:"update"});
+    const mutation = await prepareMutation(conn, req, "trunks.update", pjsip, {
+      operation: "update",
+    });
     const [rows] = await conn.query(
       `SELECT * FROM troncos WHERE tenant_id = ? AND tronco_pjsip = ?`,
       [tenant, pjsip],
@@ -286,15 +290,14 @@ router.put("/troncos/:pjsip", panelUser, async (req, res) => {
       ((newSenha && newSenha !== t.senha) || (newLogin && newLogin !== t.login));
     const precisaReload = mudouNomeOuIp || mudouEstadoReg || mudouDadosReg;
 
-    await commitMutation(conn,req,res,mutation,{newId:newPjsip});
+    await commitMutation(conn, req, res, mutation, { newId: newPjsip });
 
     if (precisaReload) amiPjsipReload();
 
-    
     res.json({ ok: true, tronco_pjsip: newPjsip });
   } catch (e) {
     await conn.rollback();
-    res.status(e.status||500).json({ error: String(e.message || e) });
+    res.status(e.status || 500).json({ error: String(e.message || e) });
   } finally {
     conn.release();
   }
@@ -307,7 +310,9 @@ router.delete("/troncos/:pjsip", panelUser, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"trunks.delete",pjsip,{operation:"delete"});
+    const mutation = await prepareMutation(conn, req, "trunks.delete", pjsip, {
+      operation: "delete",
+    });
     const [rows] = await conn.query(
       `SELECT tronco_pjsip, registrar FROM troncos WHERE tenant_id = ? AND tronco_pjsip = ?`,
       [tenant, pjsip],
@@ -326,12 +331,12 @@ router.delete("/troncos/:pjsip", panelUser, async (req, res) => {
       tenant,
       pjsip,
     ]);
-    await commitMutation(conn,req,res,mutation,{newId:pjsip});
+    await commitMutation(conn, req, res, mutation, { newId: pjsip });
     amiPjsipReload();
     res.json({ ok: true });
   } catch (e) {
     await conn.rollback();
-    res.status(e.status||500).json({ error: String(e.message || e) });
+    res.status(e.status || 500).json({ error: String(e.message || e) });
   } finally {
     conn.release();
   }

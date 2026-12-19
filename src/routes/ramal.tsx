@@ -252,7 +252,7 @@ function Softphone({
         ws = null;
       }
     };
-  }, [creds.token, endpointId, queryClient]);
+  }, [creds.token, endpointId, queryClient, getRamalWebTicketFn]);
 
   const {
     data: ramaisAgenda = [],
@@ -558,7 +558,6 @@ function Softphone({
   return (
     <div className="min-h-screen bg-muted/30">
       {/* Áudio remoto da chamada */}
-      {/* eslint-disable-next-line jsx-a11y/media-has-caption */}
       <audio ref={remoteAudioRef} autoPlay playsInline />
       {/* Header */}
       <header className="border-b bg-card">

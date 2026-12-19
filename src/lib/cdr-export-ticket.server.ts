@@ -37,9 +37,15 @@ export function readExportTicket(ticket: string): ExportPayload {
   if (!payload.expiresAt || Date.now() > payload.expiresAt) throw new Error("Ticket expirado");
   if (!process.env.JWT_SECRET) throw new Error("JWT_SECRET não configurada");
   const user = jwt.verify(payload.token, process.env.JWT_SECRET, { algorithms: ["HS256"] });
-  if (typeof user === "string" || !Number.isSafeInteger(user.exp) || !user.sub ||
-      (user.type !== undefined && user.type !== "user") || user.endpoint_id !== undefined ||
-      user.tenant_id !== undefined || !["admin", "cliente"].includes(user.role))
+  if (
+    typeof user === "string" ||
+    !Number.isSafeInteger(user.exp) ||
+    !user.sub ||
+    (user.type !== undefined && user.type !== "user") ||
+    user.endpoint_id !== undefined ||
+    user.tenant_id !== undefined ||
+    !["admin", "cliente"].includes(user.role)
+  )
     throw new Error("Sessão inválida");
   if (
     !Number.isSafeInteger(payload.tenantId) ||

@@ -1,28 +1,32 @@
 const { panelUser } = require("../services/audited-write");
-const {prepareMutation,commitMutation}=require("../services/audit-transaction");
+const { prepareMutation, commitMutation } = require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
 async function validateQuestions(conn, tenant, perguntas, before) {
-  const ids = new Set(JSON.parse(before?.perguntas ?? "[]").map(row => row[0]));
+  const ids = new Set(JSON.parse(before?.perguntas ?? "[]").map((row) => row[0]));
   for (const q of perguntas) {
     if (q.id != null && !ids.delete(q.id))
-      throw Object.assign(Error("Pergunta duplicada ou não vinculada à pesquisa."), { status: 400 });
+      throw Object.assign(Error("Pergunta duplicada ou não vinculada à pesquisa."), {
+        status: 400,
+      });
   }
-  const audio = [...new Set(perguntas.map(q => q.audio.trim()))];
+  const audio = [...new Set(perguntas.map((q) => q.audio.trim()))];
   const [rows] = await conn.query(
     "SELECT audio_identifier FROM audios WHERE tenant_id=? AND tipo='normal' AND audio_identifier IN (?) FOR UPDATE",
     [tenant, audio],
   );
-  const available = new Set(rows.map(row => row.audio_identifier));
-  if (audio.some(id => !available.has(id)))
+  const available = new Set(rows.map((row) => row.audio_identifier));
+  if (audio.some((id) => !available.has(id)))
     throw Object.assign(Error("Áudio não encontrado para este cliente."), { status: 400 });
 }
 
 function expectQuestions(mutation, perguntas) {
-  mutation.context.expectedQuestions = JSON.stringify(perguntas.map(q =>
-    [q.id, Number(q.ordem), q.audio.trim(), Number(q.max_digit)]
-  ).sort((a,b) => a[1] - b[1]));
+  mutation.context.expectedQuestions = JSON.stringify(
+    perguntas
+      .map((q) => [q.id, Number(q.ordem), q.audio.trim(), Number(q.max_digit)])
+      .sort((a, b) => a[1] - b[1]),
+  );
 }
 
 function validatePesquisaBody(body) {
@@ -38,7 +42,8 @@ function validatePesquisaBody(body) {
   }
   const ordens = new Set();
   for (const p of perguntas) {
-    if (typeof p?.audio !== "string" || !p.audio.trim() || p.audio.trim().length > 100) return "toda pergunta precisa de um áudio";
+    if (typeof p?.audio !== "string" || !p.audio.trim() || p.audio.trim().length > 100)
+      return "toda pergunta precisa de um áudio";
     const md = Number(p.max_digit);
     if (!Number.isInteger(md) || md < 1)
       return "max_digit deve ser um número inteiro maior que zero";
@@ -70,7 +75,7 @@ router.get("/pesquisa-satisfacao", async (req, res) => {
     }
     res.json({ pesquisas });
   } catch (e) {
-    res.status(e.status||500).json({ error: String(e.message || e) });
+    res.status(e.status || 500).json({ error: String(e.message || e) });
   }
 });
 
@@ -99,13 +104,15 @@ router.post("/pesquisa-satisfacao", panelUser, async (req, res) => {
       );
       p.id = insert.insertId;
     }
-    const mutation=await prepareMutation(conn,req,"surveys.create",pesquisaId,{operation:"create"});
+    const mutation = await prepareMutation(conn, req, "surveys.create", pesquisaId, {
+      operation: "create",
+    });
     expectQuestions(mutation, perguntas);
-    await commitMutation(conn,req,res,mutation);
+    await commitMutation(conn, req, res, mutation);
     res.json({ ok: true, id: pesquisaId });
   } catch (e) {
     await conn.rollback();
-    res.status(e.status||500).json({ error: String(e.message || e) });
+    res.status(e.status || 500).json({ error: String(e.message || e) });
   } finally {
     conn.release();
   }
@@ -122,7 +129,7 @@ router.put("/pesquisa-satisfacao/:id", panelUser, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"surveys.update",id);
+    const mutation = await prepareMutation(conn, req, "surveys.update", id);
     await validateQuestions(conn, tenant, perguntas, mutation.before);
     await conn.query(
       `UPDATE pesquisa_satisfacao SET nome_pesquisa = ?, quantidade_op = ?, ativo = ?
@@ -163,11 +170,11 @@ router.put("/pesquisa-satisfacao/:id", panelUser, async (req, res) => {
     }
 
     expectQuestions(mutation, perguntas);
-    await commitMutation(conn,req,res,mutation);
+    await commitMutation(conn, req, res, mutation);
     res.json({ ok: true });
   } catch (e) {
     await conn.rollback();
-    res.status(e.status||500).json({ error: String(e.message || e) });
+    res.status(e.status || 500).json({ error: String(e.message || e) });
   } finally {
     conn.release();
   }
@@ -177,20 +184,27 @@ router.delete("/pesquisa-satisfacao/:id", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   if (!tenant) return;
   const id = Number(req.params.id);
-  const conn=await pool.getConnection();let committed=false;
+  const conn = await pool.getConnection();
+  let committed = false;
   try {
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"surveys.delete",id,{operation:"delete"});
+    const mutation = await prepareMutation(conn, req, "surveys.delete", id, {
+      operation: "delete",
+    });
     await conn.query(`DELETE FROM pesquisa_perguntas WHERE id_pesquisa = ?`, [id]);
     await conn.query(`DELETE FROM pesquisa_satisfacao WHERE id = ? AND tenant_id = ?`, [
       id,
       tenant,
     ]);
-    await commitMutation(conn,req,res,mutation);committed=true;
+    await commitMutation(conn, req, res, mutation);
+    committed = true;
     res.json({ ok: true });
   } catch (e) {
-    res.status(e.status||500).json({ error: String(e.message || e) });
-  } finally {if(!committed)await conn.rollback();conn.release();}
+    res.status(e.status || 500).json({ error: String(e.message || e) });
+  } finally {
+    if (!committed) await conn.rollback();
+    conn.release();
+  }
 });
 
 module.exports = router;

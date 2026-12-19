@@ -45,8 +45,11 @@ async function connectARI() {
           candidate.removeListener("WebSocketConnected", connected);
           candidate.removeListener("WebSocketReconnecting", reconnecting);
           candidate.removeListener("WebSocketMaxRetries", exhausted);
-          try { candidate.stop?.(); }
-          catch { logger.warn("[ARI] falha ao encerrar cliente anterior."); }
+          try {
+            candidate.stop?.();
+          } catch {
+            logger.warn("[ARI] falha ao encerrar cliente anterior.");
+          }
         };
         function connected() {
           if (retired) return;
@@ -76,8 +79,9 @@ async function connectARI() {
             try {
               if (connecting) await connecting;
               await connectARI();
+            } catch {
+              logger.error("[ARI] falha ao substituir cliente.");
             }
-            catch { logger.error("[ARI] falha ao substituir cliente."); }
           }, 5000);
         }
 

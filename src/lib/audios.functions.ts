@@ -7,6 +7,7 @@ import { authenticatedAgentFetch } from "./agent.server";
 export interface Audio {
   audio_identifier: string;
   display_name: string;
+  moh_name?: string | null;
 }
 
 export const listAudios = createServerFn({ method: "GET" })

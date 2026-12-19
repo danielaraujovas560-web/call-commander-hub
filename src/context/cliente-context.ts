@@ -1,8 +1,9 @@
 import { createContext, useContext } from "react";
+import type { Cliente } from "@/lib/clientes.functions";
 
 export type ClienteContextType = {
   tenantId?: number;
-  cliente?: any;
+  cliente?: Cliente | null;
   isLoading: boolean;
   error: unknown;
 };

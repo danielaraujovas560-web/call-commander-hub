@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 export type OnlineState = "online" | "offline" | "unknown";
 
-export function statusFromState(state?: string | null): OnlineState {
+function statusFromState(state?: string | null): OnlineState {
   const s = String(state || "")
     .trim()
     .toUpperCase();

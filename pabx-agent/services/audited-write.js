@@ -48,10 +48,18 @@ async function observeEffect(req, action, id, effect) {
   }
   const audit = require("./admin-audit-instance");
   const { origin } = require("./audit-origin");
-  await audit.record({
-    ...origin(req), action, actorId: req.userId, actorRole: req.role,
-    resourceId: String(id), tenantId: req.tenantId ?? null, status: 200, confirmed,
-  }).catch(() => false);
+  await audit
+    .record({
+      ...origin(req),
+      action,
+      actorId: req.userId,
+      actorRole: req.role,
+      resourceId: String(id),
+      tenantId: req.tenantId ?? null,
+      status: 200,
+      confirmed,
+    })
+    .catch(() => false);
   return confirmed;
 }
 module.exports.observeEffect = observeEffect;

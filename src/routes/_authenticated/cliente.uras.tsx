@@ -23,13 +23,13 @@ import { listAudios } from "@/lib/audios.functions";
 import { listIa } from "@/lib/ia.functions";
 import { displayFromBackend } from "@/lib/format";
 
+import { DestinoPicker } from "@/components/destino-picker";
 import {
-  DestinoPicker,
   buildDestinoForBackend,
   isDestinoIncomplete,
   renderDestinoLabel,
   type DestinoValue,
-} from "@/components/destino-picker";
+} from "@/lib/destinos";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -878,6 +878,8 @@ function UraOpcoesDialog({
   const saveMut = useMutation({
     mutationFn: () => {
       const { tipo } = form.destinoState;
+      if (!tipo || tipo === "REGRA_HORARIO")
+        throw new Error("Tipo de destino inválido para esta URA");
 
       const destinoFinal = buildDestinoForBackend(form.destinoState);
 
@@ -888,7 +890,7 @@ function UraOpcoesDialog({
 
         descricao: form.descricao.trim() || null,
 
-        tipo_destino: tipo as any,
+        tipo_destino: tipo,
 
         destino: destinoFinal,
       };

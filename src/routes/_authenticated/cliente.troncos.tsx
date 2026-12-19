@@ -245,7 +245,7 @@ function TroncoFormDialog({
     nome: tronco?.nome ?? "",
     ip: tronco?.ip ?? "",
     porta: tronco?.porta ?? "5060",
-    tipo: (tronco?.tipo as "STFC" | "E164") ?? "STFC",
+    tipo: tronco?.tipo ?? "STFC",
     techprefix: tronco?.techprefix ?? "",
     registrar: (tronco?.registrar === "sim") as boolean,
     login: tronco?.login ?? "",
@@ -259,7 +259,7 @@ function TroncoFormDialog({
         nome: tronco.nome ?? "",
         ip: tronco.ip ?? "",
         porta: tronco.porta ?? "5060",
-        tipo: (tronco.tipo as any) ?? "STFC",
+        tipo: tronco.tipo ?? "STFC",
         techprefix: tronco.techprefix ?? "",
         registrar: tronco.registrar === "sim",
         login: tronco.login ?? "",
@@ -286,12 +286,14 @@ function TroncoFormDialog({
   const updateFn = useServerFn(updateTronco);
   const mut = useMutation({
     mutationFn: () => {
-      const body: any = {
+      const tipo = form.tipo;
+      if (tipo !== "STFC" && tipo !== "E164") throw new Error("Selecione um tipo de tronco válido");
+      const body = {
         tenant_id: tenantId,
         nome: form.nome,
         ip: form.ip,
         porta: form.porta || "5060",
-        tipo: form.tipo,
+        tipo,
         techprefix: form.techprefix || "",
         registrar: (form.registrar ? "sim" : "não") as "sim" | "não",
         login: form.registrar ? form.login : "",
@@ -348,7 +350,12 @@ function TroncoFormDialog({
               <div className="flex items-center gap-1.5">
                 <Label>Tipo</Label> <FieldHelp text="Defina o valor de Tipo para este registro." />
               </div>
-              <Select value={form.tipo} onValueChange={(v: any) => setForm({ ...form, tipo: v })}>
+              <Select
+                value={form.tipo}
+                onValueChange={(v) => {
+                  if (v === "STFC" || v === "E164") setForm({ ...form, tipo: v });
+                }}
+              >
                 <SelectTrigger>
                   <SelectValue />
                 </SelectTrigger>

@@ -189,7 +189,7 @@ export function useRamalMonitor(tenantId?: number) {
         ws = null;
       }
     };
-  }, [tenantId]);
+  }, [tenantId, queryClient]);
 
   const resumo = useMemo(() => {
     const lista = Object.values(ramais);

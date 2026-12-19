@@ -37,10 +37,14 @@ export const createFirewall = createServerFn({ method: "POST" })
   .validator((d: unknown) => FirewallInput.parse(d))
   .handler(async ({ data, context }) => {
     const { ...body } = data;
-    return await authenticatedAgentFetch<{ applicationPending?: boolean; ok: true; id: number }>(context, "/firewall", {
-      method: "POST",
-      body,
-    });
+    return await authenticatedAgentFetch<{ applicationPending?: boolean; ok: true; id: number }>(
+      context,
+      "/firewall",
+      {
+        method: "POST",
+        body,
+      },
+    );
   });
 
 export const deleteFirewall = createServerFn({ method: "POST" })
@@ -55,8 +59,12 @@ export const deleteFirewall = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }) => {
-    return await authenticatedAgentFetch<{ applicationPending?: boolean; ok: true }>(context, `/firewall/${data.id}`, {
-      method: "DELETE",
-      body: { ip: data.ip, tipo: data.tipo },
-    });
+    return await authenticatedAgentFetch<{ applicationPending?: boolean; ok: true }>(
+      context,
+      `/firewall/${data.id}`,
+      {
+        method: "DELETE",
+        body: { ip: data.ip, tipo: data.tipo },
+      },
+    );
   });

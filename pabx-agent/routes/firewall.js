@@ -30,32 +30,43 @@ router.post("/firewall", panelUser, requireAdmin, async (req, res) => {
     return res.status(400).json({ error: "IP ou lista inválida." });
   if (tipo === "BLACKLIST" && isIP(ip) !== 4)
     return res.status(400).json({ error: "O bloqueio atual aceita apenas endereços IPv4." });
-  if ((motivo != null && typeof motivo !== "string") || (expires_at != null && typeof expires_at !== "string"))
+  if (
+    (motivo != null && typeof motivo !== "string") ||
+    (expires_at != null && typeof expires_at !== "string")
+  )
     return res.status(400).json({ error: "Motivo ou validade inválidos." });
   try {
-    const id = await auditedWrite(pool, req, res, async conn => {
+    const id = await auditedWrite(pool, req, res, async (conn) => {
       const [result] = await conn.query(
         "INSERT INTO firewall_ips (ip,tipo,motivo,expires_at) VALUES (?,?,?,?)",
         [ip, tipo, motivo ?? null, expires_at || null],
       );
-      const mutation = await prepareMutation(conn, req, "firewall.create", result.insertId, { operation: "create" });
+      const mutation = await prepareMutation(conn, req, "firewall.create", result.insertId, {
+        operation: "create",
+      });
       return { mutation, value: result.insertId };
     });
-    res.json({ ok: true, id, ...await apply(req, { ip, tipo, id }, false) });
-  } catch (error) { return writeError(res, error); }
+    res.json({ ok: true, id, ...(await apply(req, { ip, tipo, id }, false)) });
+  } catch (error) {
+    return writeError(res, error);
+  }
 });
 
 router.delete("/firewall/:id", panelUser, requireAdmin, async (req, res) => {
   const { id } = req.params;
   if (!/^[1-9]\d*$/.test(id)) return res.status(400).json({ error: "ID inválido." });
   try {
-    const row = await auditedWrite(pool, req, res, async conn => {
-      const mutation = await prepareMutation(conn, req, "firewall.delete", id, { operation: "delete" });
+    const row = await auditedWrite(pool, req, res, async (conn) => {
+      const mutation = await prepareMutation(conn, req, "firewall.delete", id, {
+        operation: "delete",
+      });
       await conn.query("DELETE FROM firewall_ips WHERE id=?", [id]);
       return { mutation, value: mutation.before };
     });
-    res.json({ ok: true, ...await apply(req, row, true) });
-  } catch (error) { return writeError(res, error); }
+    res.json({ ok: true, ...(await apply(req, row, true)) });
+  } catch (error) {
+    return writeError(res, error);
+  }
 });
 
 module.exports = router;

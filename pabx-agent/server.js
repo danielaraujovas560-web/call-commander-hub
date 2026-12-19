@@ -136,21 +136,26 @@ onAmiEvent((evt) => {
 });
 console.log("[HEP] Listener AMI UserEvent(SipLink) registrado via onAmiEvent.");
 
-onAmiConnect(async isCurrent => {
+onAmiConnect(async (isCurrent) => {
   console.log("[queue-restore] AMI conectado.");
-  await new Promise(resolve => setTimeout(resolve, 2000));
+  await new Promise((resolve) => setTimeout(resolve, 2000));
   if (!isCurrent()) return;
   console.log("[queue-restore] recarregando parâmetros das filas...");
   await amiQueueReloadAll();
 
-  await new Promise(resolve => setTimeout(resolve, 1000));
+  await new Promise((resolve) => setTimeout(resolve, 1000));
   if (!isCurrent()) return;
   await restoreQueueMembers(null, isCurrent);
   if (isCurrent()) console.log("[queue-restore] Restauração concluída.");
 });
 
 const app = express();
-const { trustLocalProxy, requestIngress, jsonBody, parserError } = require("./middleware/request-ingress");
+const {
+  trustLocalProxy,
+  requestIngress,
+  jsonBody,
+  parserError,
+} = require("./middleware/request-ingress");
 app.set("trust proxy", trustLocalProxy);
 app.use(
   rateLimit({
@@ -172,7 +177,11 @@ app.use(authRoutesRamalWeb);
 
 // Tudo para baixo, usa JWT
 app.use(requireJwt);
-app.use(require("./middleware/admin-audit").auditMiddleware(require("./services/admin-audit-instance"),{pool}));
+app.use(
+  require("./middleware/admin-audit").auditMiddleware(require("./services/admin-audit-instance"), {
+    pool,
+  }),
+);
 app.use(require("./routes/admin-audit"));
 app.use(adminUsersRoutes);
 app.use(adminTenantRoutes);
@@ -218,12 +227,18 @@ app.use((err, _req, res, next) => {
   res.status(500).json({ error: "internal" });
 });
 
-const agentHost=process.env.PABX_AGENT_HOST || (process.env.DIAGNOSTICS_SIMULATION==="true"?"127.0.0.1":"::");
+const agentHost =
+  process.env.PABX_AGENT_HOST ||
+  (process.env.DIAGNOSTICS_SIMULATION === "true" ? "127.0.0.1" : "::");
 const server = app.listen(Number(PORT), agentHost, () => {
-  void require("./services/admin-audit-instance").init().catch(()=>console.warn("[Audit] MariaDB indisponível; registros poderão falhar."));
+  void require("./services/admin-audit-instance")
+    .init()
+    .catch(() => console.warn("[Audit] MariaDB indisponível; registros poderão falhar."));
   require("./services/audit-retention-instance").start();
   console.log(`[pabx-agent] ouvindo em ${agentHost}:${PORT}`);
-  void require("./services/diagnostics").notificationService.start().catch(e=>console.error("[Diagnostics] Inicialização indisponível:",e.message));
+  void require("./services/diagnostics")
+    .notificationService.start()
+    .catch((e) => console.error("[Diagnostics] Inicialização indisponível:", e.message));
 });
 
 iniciarConfbridgeMonitor({
@@ -236,16 +251,18 @@ inicializarFirewallAmi().catch((err) => {
   console.error("[firewall] falha na inicialização:", err.message || err);
 });
 
-const {createReadyHandler}=require("./utils/ari-ready-handler");
-setAriClientHandler(createReadyHandler({
-  initialize:client=>iniciarMonitor(client,server,pool.query.bind(pool)),
-  reconcile:client=>{
-    console.log("[BOOT] ARI recuperado; reconstruindo presença e chamadas ativas...");
-    return reconciliarEstadoRamais(client,pool.query.bind(pool));
-  },
-  onInitialized:()=>console.log("[BOOT] Monitor de ramais inicializado."),
-  onReconciled:()=>console.log("[BOOT] Estado dos ramais e chamadas reconciliado."),
-}));
+const { createReadyHandler } = require("./utils/ari-ready-handler");
+setAriClientHandler(
+  createReadyHandler({
+    initialize: (client) => iniciarMonitor(client, server, pool.query.bind(pool)),
+    reconcile: (client) => {
+      console.log("[BOOT] ARI recuperado; reconstruindo presença e chamadas ativas...");
+      return reconciliarEstadoRamais(client, pool.query.bind(pool));
+    },
+    onInitialized: () => console.log("[BOOT] Monitor de ramais inicializado."),
+    onReconciled: () => console.log("[BOOT] Estado dos ramais e chamadas reconciliado."),
+  }),
+);
 
 (async () => {
   try {

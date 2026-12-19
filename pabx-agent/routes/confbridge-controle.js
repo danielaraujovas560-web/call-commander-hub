@@ -72,11 +72,9 @@ router.post("/conferencias-controle/:tipo/:id/mute", async (req, res) => {
     const action = mutado ? "ConfbridgeMute" : "ConfbridgeUnmute";
     const resposta = await amiAction({ action, conference: sala, channel: canal }, 5000);
     if (String(resposta?.response ?? resposta?.Response).toLowerCase() !== "success") {
-      return res
-        .status(409)
-        .json({
-          error: String(resposta?.message ?? resposta?.Message ?? "Asterisk rejeitou a ação"),
-        });
+      return res.status(409).json({
+        error: String(resposta?.message ?? resposta?.Message ?? "Asterisk rejeitou a ação"),
+      });
     }
     console.log(`[CONF CONTROLE] ${action}: tenant=${tenantId} sala=${sala} canal=${canal}`);
     return res.json({ ok: true, sala, canal, mutado });

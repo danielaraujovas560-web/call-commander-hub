@@ -61,11 +61,15 @@ async function cadastroSala(tenantId, sala) {
 }
 async function estadoCompleto(s, tenantId, cadastro) {
   cadastro ??= await cadastroSala(tenantId, s.sala);
-  const endpoints = [...new Set(s.participantes.map(x => logico(canalEndpoint(x.canal))).filter(Boolean))];
-  const [ramais] = endpoints.length ? await db.execute(
-    `SELECT endpoint_id, ramal, nome FROM ramais WHERE tenant_id=? AND endpoint_id IN (${endpoints.map(() => "?").join(",")})`,
-    [tenantId, ...endpoints],
-  ) : [[]];
+  const endpoints = [
+    ...new Set(s.participantes.map((x) => logico(canalEndpoint(x.canal))).filter(Boolean)),
+  ];
+  const [ramais] = endpoints.length
+    ? await db.execute(
+        `SELECT endpoint_id, ramal, nome FROM ramais WHERE tenant_id=? AND endpoint_id IN (${endpoints.map(() => "?").join(",")})`,
+        [tenantId, ...endpoints],
+      )
+    : [[]];
   const mapa = new Map(ramais.map((x) => [String(x.endpoint_id), x]));
   return {
     ...s,
@@ -144,8 +148,7 @@ router.get("/conferencias-softphone/salas/:id/participantes", async (req, res) =
     const cadastro = await cadastroSala(p.tenantId, chaveSala);
     if (Number(cadastro?.ativo) !== 1)
       return res.status(404).json({ error: "Conferência não disponível" });
-    if (!amiReady())
-      return res.status(503).json({ error: "Monitor de conferências indisponível" });
+    if (!amiReady()) return res.status(503).json({ error: "Monitor de conferências indisponível" });
     const sala = buscarSala(p.tenantId, chaveSala);
     if (!sala) return res.json({ participantes: [] });
     const { participantes } = await estadoCompleto(sala, p.tenantId, cadastro);
@@ -275,7 +278,11 @@ router.post("/conferencias-softphone/convidar", async (req, res) => {
     });
 
     acaoOk(resposta, "Originate");
-    console.info("[CONF SOFT][ENVIO]", { tipo: "sala ativa", actionId, ms: Date.now() - recebidoEm });
+    console.info("[CONF SOFT][ENVIO]", {
+      tipo: "sala ativa",
+      actionId,
+      ms: Date.now() - recebidoEm,
+    });
 
     return res.status(202).json({
       ok: true,
@@ -351,7 +358,9 @@ router.post("/conferencias-softphone/temporaria", async (req, res) => {
       endpointConvidado: alvoBase,
     });
     console.info("[CONF SOFT][ENVIO]", {
-      tipo: "temporária", actionId: retorno.actionId, ms: Date.now() - recebidoEm,
+      tipo: "temporária",
+      actionId: retorno.actionId,
+      ms: Date.now() - recebidoEm,
     });
     return res.status(202).json({ ok: true, ...retorno });
   } catch (e) {

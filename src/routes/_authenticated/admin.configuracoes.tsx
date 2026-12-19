@@ -1,4 +1,4 @@
-import {AuditRetentionSettings} from "@/components/audit-retention-settings";
+import { AuditRetentionSettings } from "@/components/audit-retention-settings";
 import { AccessDeniedError, AccessDeniedBoundary } from "@/components/access-denied";
 import { createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";

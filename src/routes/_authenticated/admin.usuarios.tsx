@@ -246,7 +246,13 @@ function EditUserDialog({ user, onDone }: { user: AdminUser; onDone: () => void 
 
   const mut = useMutation({
     mutationFn: () => {
-      const patch: any = { user_id: user.id };
+      const patch: {
+        user_id: string;
+        nome?: string;
+        email?: string;
+        password?: string;
+        role?: AdminUser["role"];
+      } = { user_id: user.id };
       if (form.nome && form.nome !== user.nome) patch.nome = form.nome;
       if (form.email && form.email !== user.email) patch.email = form.email;
       if (form.password) patch.password = form.password;

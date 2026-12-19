@@ -1,5 +1,11 @@
 const { prepareMutation } = require("../services/audit-transaction");
-const { auditedWrite, invalid, writeError, panelUser, observeEffect } = require("../services/audited-write");
+const {
+  auditedWrite,
+  invalid,
+  writeError,
+  panelUser,
+  observeEffect,
+} = require("../services/audited-write");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -150,7 +156,11 @@ router.post("/audios/:tipo", panelUser, async (req, res) => {
     .toLowerCase()
     .replace(/^\./, "");
 
-  if (typeof display_name !== "string" || !display_name.trim() || display_name.trim().length > 100) {
+  if (
+    typeof display_name !== "string" ||
+    !display_name.trim() ||
+    display_name.trim().length > 100
+  ) {
     return res.status(400).json({
       error: "Nome do áudio é obrigatório.",
     });
@@ -293,16 +303,21 @@ router.post("/audios/:tipo", panelUser, async (req, res) => {
     // audio_identifier = exatamente o nome-base do arquivo
     // -------------------------------------------------------------------------
 
-    await auditedWrite(pool, req, res, async conn => {
+    await auditedWrite(pool, req, res, async (conn) => {
       await conn.query(
         "INSERT INTO audios (audio_identifier,display_name,tipo,moh_name,tenant_id) VALUES (?,?,?,?,?)",
         [audioIdentifier, display_name.trim(), tipo, mohName, tenant],
       );
       if (tipo === "musica_espera") {
-        await conn.query("INSERT INTO musiconhold (tenant_id,name,directory) VALUES (?,?,?)",
-          [tenant, mohName, `t${tenant}/${mohName}`]);
+        await conn.query("INSERT INTO musiconhold (tenant_id,name,directory) VALUES (?,?,?)", [
+          tenant,
+          mohName,
+          `t${tenant}/${mohName}`,
+        ]);
       }
-      const mutation = await prepareMutation(conn, req, "audio.create", audioIdentifier, { operation: "create" });
+      const mutation = await prepareMutation(conn, req, "audio.create", audioIdentifier, {
+        operation: "create",
+      });
       return { mutation, status: 201 };
     });
     finalFileCreated = false;
@@ -370,7 +385,11 @@ router.put("/audios/:audio_identifier", panelUser, async (req, res) => {
     });
   }
 
-  if (typeof display_name !== "string" || !display_name.trim() || display_name.trim().length > 100) {
+  if (
+    typeof display_name !== "string" ||
+    !display_name.trim() ||
+    display_name.trim().length > 100
+  ) {
     return res.status(400).json({
       error: "Nome do áudio é obrigatório.",
     });
@@ -379,24 +398,31 @@ router.put("/audios/:audio_identifier", panelUser, async (req, res) => {
   const cleanDisplayName = display_name.trim();
 
   try {
-    await auditedWrite(pool, req, res, async conn => {
+    await auditedWrite(pool, req, res, async (conn) => {
       const mutation = await prepareMutation(conn, req, "audio.update", audioIdentifier);
-      await conn.query("UPDATE audios SET display_name=? WHERE tenant_id=? AND audio_identifier=?",
-        [cleanDisplayName, tenant, audioIdentifier]);
+      await conn.query(
+        "UPDATE audios SET display_name=? WHERE tenant_id=? AND audio_identifier=?",
+        [cleanDisplayName, tenant, audioIdentifier],
+      );
       return { mutation };
     });
     res.json({ ok: true, audio_identifier: audioIdentifier, display_name: cleanDisplayName });
-  } catch (error) { return writeError(res, error); }
+  } catch (error) {
+    return writeError(res, error);
+  }
 });
 
 router.delete("/audios/:audio_identifier", panelUser, async (req, res) => {
   const tenant = req.tenantId;
   const id = req.params.audio_identifier;
   try {
-    const audio = await auditedWrite(pool, req, res, async conn => {
-      const mutation = await prepareMutation(conn, req, "audio.delete", id, { operation: "delete" });
+    const audio = await auditedWrite(pool, req, res, async (conn) => {
+      const mutation = await prepareMutation(conn, req, "audio.delete", id, {
+        operation: "delete",
+      });
       const row = mutation.before;
-      if (!/^[a-z0-9_-]+$/i.test(row.audio_identifier)) throw invalid(409, "Identificador de áudio inválido.");
+      if (!/^[a-z0-9_-]+$/i.test(row.audio_identifier))
+        throw invalid(409, "Identificador de áudio inválido.");
       const [used] = await conn.query(
         `SELECT 1 FROM uras WHERE tenant_id=? AND audio=?
          UNION ALL SELECT 1 FROM pesquisa_perguntas p JOIN pesquisa_satisfacao s ON s.id=p.id_pesquisa
@@ -404,29 +430,42 @@ router.delete("/audios/:audio_identifier", panelUser, async (req, res) => {
          UNION ALL SELECT 1 FROM roteamento WHERE tenant_id=? AND tipo_destino='AUDIO' AND destino=?
          UNION ALL SELECT 1 FROM regra_horario WHERE tenant_id=? AND
            ((acao_dentro='AUDIO' AND destino_dentro=?) OR (acao_fora='AUDIO' AND destino_fora=?))
-         LIMIT 1`, [tenant,id,tenant,id,tenant,id,tenant,id,id],
+         LIMIT 1`,
+        [tenant, id, tenant, id, tenant, id, tenant, id, id],
       );
-      if (used.length) throw invalid(409, "Áudio vinculado a URA, pesquisa, roteamento ou horário.");
+      if (used.length)
+        throw invalid(409, "Áudio vinculado a URA, pesquisa, roteamento ou horário.");
       if (row.tipo === "musica_espera") {
-        if (!row.moh_name || !/^[a-z0-9_-]+$/i.test(row.moh_name)) throw invalid(409, "Pasta de música inválida.");
+        if (!row.moh_name || !/^[a-z0-9_-]+$/i.test(row.moh_name))
+          throw invalid(409, "Pasta de música inválida.");
         const [queues] = await conn.query(
           "SELECT 1 FROM queues WHERE tenant_id=? AND musiconhold=? LIMIT 1 FOR UPDATE",
           [String(tenant), row.moh_name],
         );
         if (queues.length) throw invalid(409, "Música em uso por uma fila.");
-        await conn.query("DELETE FROM musiconhold WHERE tenant_id=? AND name=?", [tenant, row.moh_name]);
+        await conn.query("DELETE FROM musiconhold WHERE tenant_id=? AND name=?", [
+          tenant,
+          row.moh_name,
+        ]);
       }
       await conn.query("DELETE FROM audios WHERE tenant_id=? AND audio_identifier=?", [tenant, id]);
       return { mutation, value: row };
     });
     const removed = await observeEffect(req, "audio.cleanup", id, async () => {
       const moh = audio.tipo === "musica_espera";
-      const dir = moh ? path.join(MOH_BASE, `t${tenant}`, audio.moh_name) : path.join(SOUNDS_BASE, `t${tenant}`);
+      const dir = moh
+        ? path.join(MOH_BASE, `t${tenant}`, audio.moh_name)
+        : path.join(SOUNDS_BASE, `t${tenant}`);
       await fs.rm(path.join(dir, audio.audio_identifier + ".wav"), { force: true });
-      if (moh) await fs.rmdir(dir).catch(error => { if (error.code !== "ENOENT") throw error; });
+      if (moh)
+        await fs.rmdir(dir).catch((error) => {
+          if (error.code !== "ENOENT") throw error;
+        });
     });
     res.json({ ok: true, cleanupPending: !removed });
-  } catch (error) { return writeError(res, error); }
+  } catch (error) {
+    return writeError(res, error);
+  }
 });
 
 module.exports = router;

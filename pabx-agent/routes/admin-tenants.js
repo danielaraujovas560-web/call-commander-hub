@@ -20,30 +20,51 @@ router.get("/admin/tenants", requireAdmin, async (req, res) => {
 function changeLink(add) {
   return async (req, res) => {
     const { user_id, tenant_id, label, is_default = false } = req.body || {};
-    if (typeof user_id !== "string" || !user_id || !Number.isSafeInteger(tenant_id) ||
-        tenant_id <= 0 || typeof is_default !== "boolean" || (label != null && typeof label !== "string"))
+    if (
+      typeof user_id !== "string" ||
+      !user_id ||
+      !Number.isSafeInteger(tenant_id) ||
+      tenant_id <= 0 ||
+      typeof is_default !== "boolean" ||
+      (label != null && typeof label !== "string")
+    )
       return res.status(400).json({ error: "Dados do vínculo inválidos." });
     try {
-      await auditedWrite(pool, req, res, async conn => {
-        const mutation = await prepareMutation(conn, req, add ? "tenants.link" : "tenants.unlink", user_id, {
-          specAction: "users.update", context: { auditTenant: tenant_id },
-        });
+      await auditedWrite(pool, req, res, async (conn) => {
+        const mutation = await prepareMutation(
+          conn,
+          req,
+          add ? "tenants.link" : "tenants.unlink",
+          user_id,
+          {
+            specAction: "users.update",
+            context: { auditTenant: tenant_id },
+          },
+        );
         if (add) {
-          const [tenants] = await conn.query("SELECT id FROM tenants WHERE id=? FOR UPDATE", [tenant_id]);
+          const [tenants] = await conn.query("SELECT id FROM tenants WHERE id=? FOR UPDATE", [
+            tenant_id,
+          ]);
           if (!tenants.length) throw invalid(404, "Cliente não encontrado.");
-          if (is_default) await conn.query("UPDATE tenants_link SET is_default=0 WHERE user_id=?", [user_id]);
+          if (is_default)
+            await conn.query("UPDATE tenants_link SET is_default=0 WHERE user_id=?", [user_id]);
           await conn.query(
             "INSERT INTO tenants_link (id,user_id,tenant_id,label,is_default) VALUES (?,?,?,?,?)",
             [randomUUID(), user_id, tenant_id, label || null, is_default ? 1 : 0],
           );
         } else {
-          const [result] = await conn.query("DELETE FROM tenants_link WHERE user_id=? AND tenant_id=?", [user_id, tenant_id]);
+          const [result] = await conn.query(
+            "DELETE FROM tenants_link WHERE user_id=? AND tenant_id=?",
+            [user_id, tenant_id],
+          );
           if (result.affectedRows !== 1) throw invalid(404, "Vínculo não encontrado.");
         }
         return { mutation };
       });
       return res.json({ ok: true });
-    } catch (error) { return writeError(res, error); }
+    } catch (error) {
+      return writeError(res, error);
+    }
   };
 }
 

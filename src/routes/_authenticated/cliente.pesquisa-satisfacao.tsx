@@ -55,7 +55,7 @@ import { useClienteContext } from "@/context/cliente-context";
 
 interface PerguntaInput {
   id?: number;
-  ordem: number;
+  ordem: number | undefined;
   audio: string;
   max_digit: number;
 }
@@ -300,7 +300,10 @@ function PesquisaFormDialog({
 
   const addPergunta = () => {
     // Procura o maior número de ordem atual para sugerir o próximo e evitar conflito de cara
-    const maxOrdem = perguntas.reduce((max, p) => (p.ordem > max ? p.ordem : max), 0);
+    const maxOrdem = perguntas.reduce(
+      (max, p) => (p.ordem !== undefined && p.ordem > max ? p.ordem : max),
+      0,
+    );
     setPerguntas((prev) => [...prev, { ordem: maxOrdem + 1, audio: "", max_digit: 1 }]);
   };
 
@@ -308,7 +311,11 @@ function PesquisaFormDialog({
     setPerguntas((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const updatePergunta = (index: number, key: keyof PerguntaInput, value: any) => {
+  const updatePergunta = <K extends keyof PerguntaInput>(
+    index: number,
+    key: K,
+    value: PerguntaInput[K],
+  ) => {
     setPerguntas((prev) => prev.map((p, i) => (i === index ? { ...p, [key]: value } : p)));
   };
 
@@ -409,7 +416,7 @@ function PesquisaFormDialog({
                     </div>
                     <Input
                       type="number"
-                      value={pergunta.ordem}
+                      value={pergunta.ordem ?? ""}
                       onChange={(e) =>
                         updatePergunta(
                           index,

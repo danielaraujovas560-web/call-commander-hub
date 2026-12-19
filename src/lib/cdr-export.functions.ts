@@ -4,7 +4,11 @@ import { randomUUID } from "node:crypto";
 import { requireAuth } from "@/lib/auth/require-auth";
 import { resolveTenantId } from "@/lib/tenant.server";
 import { authenticatedAgentFetch } from "@/lib/agent.server";
-import { CDR_EXPORT_MODULE, cdrExportEnabled, type Configuracoes } from "@/lib/configuracoes.functions";
+import {
+  CDR_EXPORT_MODULE,
+  cdrExportEnabled,
+  type Configuracoes,
+} from "@/lib/configuracoes.functions";
 import { createExportTicket } from "@/lib/cdr-export-ticket.server";
 
 const filtersSchema = z.object({

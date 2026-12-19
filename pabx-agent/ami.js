@@ -34,11 +34,13 @@ if (!AMI_USER || !AMI_PASSWORD) {
 }
 
 const ami = new AsteriskManager(Number(AMI_PORT), AMI_HOST, AMI_USER, AMI_PASSWORD, true);
-const dispatcher=require('./utils/ami-dispatcher').createDispatcher(ami,err=>console.error('[AMI EVENT] Erro no listener:',err));
+const dispatcher = require("./utils/ami-dispatcher").createDispatcher(ami, (err) =>
+  console.error("[AMI EVENT] Erro no listener:", err),
+);
 
 const lifecycle = require("./utils/ami-lifecycle").createAmiLifecycle(ami, {
   onConnect: () => console.log("[ami] conectado"),
-  onError: error => console.error("[ami] erro:", error.message || error),
+  onError: (error) => console.error("[ami] erro:", error.message || error),
 });
 
 ami.keepConnected(); // reconecta sozinho se a conexão cair
@@ -114,7 +116,7 @@ function getEndpointsDeviceState(timeoutMs = 4000) {
       reject(new Error("Timeout aguardando resposta do AMI (PJSIPShowEndpoints)"));
     }, timeoutMs);
 
-    const unsubscribe=dispatcher.subscribe(onEvent);
+    const unsubscribe = dispatcher.subscribe(onEvent);
 
     ami.action({ action: "PJSIPShowEndpoints", actionid: actionId }, (err) => {
       if (err) {
@@ -457,5 +459,8 @@ module.exports = {
   nextActionId,
   onConferenceEvent,
   onAmiEvent,
-  getAmiEventStats:()=>({physicalListeners:ami.listenerCount("managerevent"),subscriptions:dispatcher.count()}),
+  getAmiEventStats: () => ({
+    physicalListeners: ami.listenerCount("managerevent"),
+    subscriptions: dispatcher.count(),
+  }),
 };

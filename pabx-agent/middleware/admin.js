@@ -7,4 +7,4 @@ async function requireAdmin(req, res, next) {
   if (req.captureAudit) await req.captureAudit().catch(() => {});
   return next();
 }
-module.exports = { requireAdmin, getUserRole: id => currentRole(pool, id) };
+module.exports = { requireAdmin, getUserRole: (id) => currentRole(pool, id) };

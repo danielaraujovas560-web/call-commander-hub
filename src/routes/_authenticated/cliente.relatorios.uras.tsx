@@ -25,11 +25,8 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { ReportShell } from "@/components/report-shell";
-import {
-  ReportFilters,
-  type ReportFilterValues,
-  usePersistentFilter,
-} from "@/components/report-filters";
+import { ReportFilters, type ReportFilterValues } from "@/components/report-filters";
+import { usePersistentFilter } from "@/hooks/use-persistent-filter";
 import { formatarDataHora } from "@/lib/utils";
 import { useClienteContext } from "@/context/cliente-context";
 
@@ -80,13 +77,9 @@ function Page() {
 
   const [tipoUra, setTipoUra] = useState<TipoUra>("Normal");
 
-  const [fUraNormal, setFUraNormal] = usePersistentFilter(
-    "fUraNormal",
-    tenantId,
-    getTodayFilters(),
-  );
+  const [fUraNormal, setFUraNormal] = usePersistentFilter("fUraNormal", tenantId, getTodayFilters);
 
-  const [fUraIA, setFUraIA] = usePersistentFilter("fUraIA", tenantId, getTodayFilters());
+  const [fUraIA, setFUraIA] = usePersistentFilter("fUraIA", tenantId, getTodayFilters);
 
   const fUra = tipoUra === "Normal" ? fUraNormal : fUraIA;
   const setFUra = tipoUra === "Normal" ? setFUraNormal : setFUraIA;
@@ -248,7 +241,7 @@ function Page() {
             </TableHeader>
 
             <TableBody>
-              {rowsUra.map((r: any) => (
+              {rowsUra.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell className="font-mono text-xs">{r.linkedid}</TableCell>
 

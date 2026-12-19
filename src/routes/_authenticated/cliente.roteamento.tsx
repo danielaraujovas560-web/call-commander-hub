@@ -25,8 +25,8 @@ import {
 } from "@/lib/roteamento.functions";
 import { listIntegracoes, type IntegracoesItem } from "@/lib/integracoes.functions";
 import { listUraDestinos } from "@/lib/uras.functions.ts";
+import { DestinoPicker } from "@/components/destino-picker";
 import {
-  DestinoPicker,
   emptyDestino,
   parseDestinoFromBackend,
   buildDestinoForBackend,
@@ -34,7 +34,7 @@ import {
   renderDestinoLabel,
   type DestinoValue,
   type DestinoTipo,
-} from "@/components/destino-picker";
+} from "@/lib/destinos";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";

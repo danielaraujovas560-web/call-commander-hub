@@ -24,7 +24,9 @@ function createAmiLifecycle(emitter, { onConnect = () => {}, onError = () => {} 
     }
   }
 
-  function disconnected() { ready = false; }
+  function disconnected() {
+    ready = false;
+  }
   emitter.on("connect", () => {
     if (ready) return;
     ready = true;
@@ -34,11 +36,17 @@ function createAmiLifecycle(emitter, { onConnect = () => {}, onError = () => {} 
   });
   emitter.on("close", disconnected);
   emitter.on("end", disconnected);
-  emitter.on("error", error => { disconnected(); onError(error); });
+  emitter.on("error", (error) => {
+    disconnected();
+    onError(error);
+  });
 
   return {
     ready: () => ready,
-    setCallback(next) { callback = next; void drain(); },
+    setCallback(next) {
+      callback = next;
+      void drain();
+    },
   };
 }
 module.exports = { createAmiLifecycle };

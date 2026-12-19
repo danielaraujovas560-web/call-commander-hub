@@ -3,10 +3,10 @@ const { scheduleHandler } = require("../services/extension-schedule");
 const router = express.Router();
 const pool = require("../config/db");
 
-
 router.get("/horario-ramais", async (req, res) => {
   const tenant = req.tenantId;
-  if (!tenant || req.authType !== "user" || !req.userId) return res.status(403).json({ error: "Acesso negado." });
+  if (!tenant || req.authType !== "user" || !req.userId)
+    return res.status(403).json({ error: "Acesso negado." });
   try {
     const [regras] = await pool.query(
       `SELECT regra, nome, dias, hora_inicial, hora_final

@@ -15,7 +15,8 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { Badge, notaColors } from "@/components/ui/badge";
+import { Badge } from "@/components/ui/badge";
+import { notaColors } from "@/lib/report-labels";
 import { Button } from "@/components/ui/button";
 import { ReportShell } from "@/components/report-shell";
 import { ReportFilters, type ReportFilterValues } from "@/components/report-filters";
@@ -143,7 +144,7 @@ function Page() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {rows.map((r: any) => (
+                  {rows.map((r) => (
                     <TableRow key={r.id}>
                       <TableCell className="text-xs">{r.data}</TableCell>
                       <TableCell className="font-mono text-xs">{r.linkedid}</TableCell>
@@ -241,7 +242,7 @@ function Page() {
                   </TableRow>
                 </TableHeader>
                 <TableBody>
-                  {rows.map((r: any) => (
+                  {rows.map((r) => (
                     <TableRow key={r.id}>
                       <TableCell className="text-xs">{r.data}</TableCell>
                       <TableCell className="font-mono text-xs">{r.linkedid}</TableCell>

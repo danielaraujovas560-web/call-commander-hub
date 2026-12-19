@@ -1,5 +1,5 @@
 const { panelUser } = require("../services/audited-write");
-const {prepareMutation,commitMutation}=require("../services/audit-transaction");
+const { prepareMutation, commitMutation } = require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -199,10 +199,18 @@ router.post("/uras", panelUser, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const [parent] = tipo === "IA"
-      ? await conn.query("SELECT id FROM ia WHERE tenant_id=? AND id=? FOR UPDATE", [tenant, ia_id])
-      : await conn.query("SELECT audio_identifier FROM audios WHERE tenant_id=? AND audio_identifier=? AND tipo='normal' FOR UPDATE", [tenant, audio]);
-    if (!parent.length) throw Object.assign(Error("IA ou áudio não encontrado neste cliente."), { status: 400 });
+    const [parent] =
+      tipo === "IA"
+        ? await conn.query("SELECT id FROM ia WHERE tenant_id=? AND id=? FOR UPDATE", [
+            tenant,
+            ia_id,
+          ])
+        : await conn.query(
+            "SELECT audio_identifier FROM audios WHERE tenant_id=? AND audio_identifier=? AND tipo='normal' FOR UPDATE",
+            [tenant, audio],
+          );
+    if (!parent.length)
+      throw Object.assign(Error("IA ou áudio não encontrado neste cliente."), { status: 400 });
     const [dup] = await conn.query(
       `SELECT ura_identifier
        FROM uras
@@ -249,7 +257,9 @@ router.post("/uras", panelUser, async (req, res) => {
       ],
     );
 
-    const mutation = await prepareMutation(conn, req, "ivrs.create", uraIdentifier, { operation: "create" });
+    const mutation = await prepareMutation(conn, req, "ivrs.create", uraIdentifier, {
+      operation: "create",
+    });
     await commitMutation(conn, req, res, mutation);
     res.json({
       ok: true,
@@ -272,10 +282,13 @@ router.put("/uras/:ura_identifier", panelUser, async (req, res) => {
   const { nome, tipo, ia_id, saudacao_ia, audio, max_digits, tentativas, timeout, ativo } =
     req.body || {};
 
-  const conn=await pool.getConnection();let committed=false;
+  const conn = await pool.getConnection();
+  let committed = false;
   try {
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"ivrs.update",uraIdentifier,{operation:"update"});
+    const mutation = await prepareMutation(conn, req, "ivrs.update", uraIdentifier, {
+      operation: "update",
+    });
     const [current] = await conn.query(
       `SELECT
           nome,
@@ -448,16 +461,20 @@ router.put("/uras/:ura_identifier", panelUser, async (req, res) => {
       );
     }
 
-    await commitMutation(conn,req,res,mutation,{newId:newIdentifier});committed=true;
+    await commitMutation(conn, req, res, mutation, { newId: newIdentifier });
+    committed = true;
     res.json({
       ok: true,
       ura_identifier: newIdentifier,
     });
   } catch (e) {
-    res.status(e.status||500).json({
+    res.status(e.status || 500).json({
       error: String(e.message || e),
     });
-  } finally {if(!committed)await conn.rollback();conn.release();}
+  } finally {
+    if (!committed) await conn.rollback();
+    conn.release();
+  }
 });
 
 router.delete("/uras/:ura_identifier", panelUser, async (req, res) => {
@@ -466,10 +483,13 @@ router.delete("/uras/:ura_identifier", panelUser, async (req, res) => {
 
   const uraIdentifier = req.params.ura_identifier;
 
-  const conn=await pool.getConnection();let committed=false;
+  const conn = await pool.getConnection();
+  let committed = false;
   try {
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"ivrs.delete",uraIdentifier,{operation:"delete"});
+    const mutation = await prepareMutation(conn, req, "ivrs.delete", uraIdentifier, {
+      operation: "delete",
+    });
     await conn.query(
       `DELETE FROM ura_opcoes
        WHERE ura_identifier = ?`,
@@ -483,13 +503,17 @@ router.delete("/uras/:ura_identifier", panelUser, async (req, res) => {
       [uraIdentifier, tenant],
     );
 
-    await commitMutation(conn,req,res,mutation);committed=true;
+    await commitMutation(conn, req, res, mutation);
+    committed = true;
     res.json({ ok: true });
   } catch (e) {
-    res.status(e.status||500).json({
+    res.status(e.status || 500).json({
       error: String(e.message || e),
     });
-  } finally {if(!committed)await conn.rollback();conn.release();}
+  } finally {
+    if (!committed) await conn.rollback();
+    conn.release();
+  }
 });
 
 router.put("/uras/:ura_identifier/ativo", panelUser, async (req, res) => {
@@ -499,15 +523,32 @@ router.put("/uras/:ura_identifier/ativo", panelUser, async (req, res) => {
   const uraIdentifier = req.params.ura_identifier;
   const { ativo } = req.body || {};
 
-  if (!uraIdentifier||![true,false,0,1].includes(ativo)) return res.status(400).json({error:"Informe a URA e um estado válido."});
+  if (!uraIdentifier || ![true, false, 0, 1].includes(ativo))
+    return res.status(400).json({ error: "Informe a URA e um estado válido." });
 
   try {
-    const conn=await pool.getConnection();
-    try{await conn.beginTransaction();const mutation=await prepareMutation(conn,req,"ivrs.active",uraIdentifier,{specAction:"ivrs.update"});await conn.query("UPDATE uras SET ativo=? WHERE ura_identifier=? AND tenant_id=?",[ativo?1:0,uraIdentifier,tenant]);await commitMutation(conn,req,res,mutation);}catch(e){await conn.rollback();throw e;}finally{conn.release();}
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      const mutation = await prepareMutation(conn, req, "ivrs.active", uraIdentifier, {
+        specAction: "ivrs.update",
+      });
+      await conn.query("UPDATE uras SET ativo=? WHERE ura_identifier=? AND tenant_id=?", [
+        ativo ? 1 : 0,
+        uraIdentifier,
+        tenant,
+      ]);
+      await commitMutation(conn, req, res, mutation);
+    } catch (e) {
+      await conn.rollback();
+      throw e;
+    } finally {
+      conn.release();
+    }
 
     res.json({ ok: true });
   } catch (e) {
-    res.status(e.status||500).json({
+    res.status(e.status || 500).json({
       error: String(e.message || e),
     });
   }

@@ -1,5 +1,10 @@
 const { panelUser } = require("../services/audited-write");
-const {prepareMutation,commitMutation,stageMutation,finishMutations}=require("../services/audit-transaction");
+const {
+  prepareMutation,
+  commitMutation,
+  stageMutation,
+  finishMutations,
+} = require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -24,9 +29,11 @@ router.get("/regras", async (req, res) => {
 });
 
 async function lockTrunk(conn, tenant, name) {
-  if (typeof name !== "string" || !name.trim()) throw Object.assign(Error("Tronco inválido."), { status: 400 });
+  if (typeof name !== "string" || !name.trim())
+    throw Object.assign(Error("Tronco inválido."), { status: 400 });
   const [rows] = await conn.query(
-    "SELECT tronco_pjsip FROM troncos WHERE tenant_id=? AND tronco_pjsip=? FOR UPDATE", [tenant, name],
+    "SELECT tronco_pjsip FROM troncos WHERE tenant_id=? AND tronco_pjsip=? FOR UPDATE",
+    [tenant, name],
   );
   if (!rows.length) throw Object.assign(Error("Tronco não encontrado."), { status: 404 });
 }
@@ -76,7 +83,9 @@ router.post("/regras", panelUser, async (req, res) => {
         prioridade,
       ],
     );
-    const mutation = await prepareMutation(conn, req, "rules.create", rows.insertId, { operation: "create" });
+    const mutation = await prepareMutation(conn, req, "rules.create", rows.insertId, {
+      operation: "create",
+    });
     await commitMutation(conn, req, res, mutation);
     res.json({ ok: true, regras: rows });
   } catch (e) {
@@ -153,7 +162,8 @@ router.post("/regras/predefinidas", panelUser, async (req, res) => {
         ],
       );
       const mutation = await prepareMutation(conn, req, "rules.predefined", created.insertId, {
-        operation: "create", specAction: "rules.create",
+        operation: "create",
+        specAction: "rules.create",
       });
       await stageMutation(conn, req, mutation, { status: 201 });
     }
@@ -191,10 +201,11 @@ router.put("/regras/:id", panelUser, async (req, res) => {
     expressao_transformada,
     prioridade,
   } = req.body || {};
-  const conn=await pool.getConnection();let committed=false;
+  const conn = await pool.getConnection();
+  let committed = false;
   try {
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"rules.update",id,{operation:"update"});
+    const mutation = await prepareMutation(conn, req, "rules.update", id, { operation: "update" });
     const [rows] = await conn.query(
       `UPDATE regras_troncos SET nome = ?, tipo = ?, tipo_ligacao = ?, codigo_csp = ?, expressao = ?, expressao_transformada = ?, prioridade = ?
        WHERE id = ? AND tenant_id = ?`,
@@ -210,11 +221,15 @@ router.put("/regras/:id", panelUser, async (req, res) => {
         tenant,
       ],
     );
-    await commitMutation(conn,req,res,mutation);committed=true;
+    await commitMutation(conn, req, res, mutation);
+    committed = true;
     res.json({ ok: true });
   } catch (e) {
-    res.status(e.status||500).json({ error: String(e.message || e) });
-  } finally {if(!committed)await conn.rollback();conn.release();}
+    res.status(e.status || 500).json({ error: String(e.message || e) });
+  } finally {
+    if (!committed) await conn.rollback();
+    conn.release();
+  }
 });
 
 router.delete("/regras/lote", panelUser, async (req, res) => {
@@ -225,7 +240,8 @@ router.delete("/regras/lote", panelUser, async (req, res) => {
     return res.status(400).json({ error: "Informe ao menos uma regra" });
 
   const regras = [...new Set(regras_ids.map((id) => String(id).trim()).filter(Boolean))];
-  if(!regras.length||regras.length>1000)return res.status(400).json({error:"Informe de 1 a 1000 regras."});
+  if (!regras.length || regras.length > 1000)
+    return res.status(400).json({ error: "Informe de 1 a 1000 regras." });
 
   const conn = await pool.getConnection();
 
@@ -235,18 +251,24 @@ router.delete("/regras/lote", panelUser, async (req, res) => {
     let quantidade = 0;
 
     for (const regrasId of regras) {
-      const mutation=await prepareMutation(conn,req,"rules.bulk_delete",regrasId,{operation:"delete",specAction:"rules.delete"});
+      const mutation = await prepareMutation(conn, req, "rules.bulk_delete", regrasId, {
+        operation: "delete",
+        specAction: "rules.delete",
+      });
       const [resultRegras] = await conn.query(
         `DELETE FROM regras_troncos WHERE id = ? AND tenant_id = ? AND tronco_identifier = ? AND tipo = ? `,
         [regrasId, tenant, tronco_identifier, tipo],
       );
 
-      if(resultRegras.affectedRows!==1)throw Object.assign(Error("Regra não encontrada no tronco e tipo informados."),{status:404});
-      await stageMutation(conn,req,mutation);
+      if (resultRegras.affectedRows !== 1)
+        throw Object.assign(Error("Regra não encontrada no tronco e tipo informados."), {
+          status: 404,
+        });
+      await stageMutation(conn, req, mutation);
       quantidade++;
     }
 
-    await finishMutations(conn,req,res,quantidade);
+    await finishMutations(conn, req, res, quantidade);
 
     return res.json({
       ok: true,
@@ -259,7 +281,7 @@ router.delete("/regras/lote", panelUser, async (req, res) => {
     console.log("Falhou o delete em lote");
     console.error("❌ Erro ao apagar regras em lote:", e);
 
-    return res.status(e.status||500).json({
+    return res.status(e.status || 500).json({
       error: String(e.message || e),
     });
   } finally {
@@ -272,21 +294,26 @@ router.delete("/regras/:id", panelUser, async (req, res) => {
   if (!tenant) return res.status(400).json({ error: "TenantId é obrigatório" });
   const id = Number(req.params.id);
   if (!id) return res.status(400).json({ error: "id é obrigatório" });
-  const conn=await pool.getConnection();let committed=false;
+  const conn = await pool.getConnection();
+  let committed = false;
   try {
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"rules.delete",id,{operation:"delete"});
+    const mutation = await prepareMutation(conn, req, "rules.delete", id, { operation: "delete" });
     const [rows] = await conn.query(`DELETE FROM regras_troncos WHERE id = ? AND tenant_id = ?`, [
       id,
       tenant,
     ]);
 
     if (rows.affectedRows === 0) return res.status(404).json({ error: "Regra não encontrada" });
-    await commitMutation(conn,req,res,mutation);committed=true;
+    await commitMutation(conn, req, res, mutation);
+    committed = true;
     res.json({ ok: true });
   } catch (e) {
-    res.status(e.status||500).json({ error: String(e.message || e) });
-  } finally {if(!committed)await conn.rollback();conn.release();}
+    res.status(e.status || 500).json({ error: String(e.message || e) });
+  } finally {
+    if (!committed) await conn.rollback();
+    conn.release();
+  }
 });
 
 module.exports = router;

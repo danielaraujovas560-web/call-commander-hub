@@ -111,7 +111,8 @@ function AudiosPage() {
     mutationFn: (audio_identifier: string) =>
       deleteFn({ data: { tenant_id: tenantId, audio_identifier } }),
     onSuccess: (result) => {
-      if (result.cleanupPending) toast.warning("Cadastro excluído. Confira a remoção do arquivo no servidor.");
+      if (result.cleanupPending)
+        toast.warning("Cadastro excluído. Confira a remoção do arquivo no servidor.");
       else toast.success("Áudio excluído");
       refresh();
     },

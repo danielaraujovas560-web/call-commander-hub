@@ -5,10 +5,12 @@ const pool = require("../config/db");
 
 router.get("/horario-ramais/:regra/membros", async (req, res) => {
   const tenant = req.tenantId;
-  if (!tenant || req.authType !== "user" || !req.userId) return res.status(403).json({ error: "Acesso negado." });
+  if (!tenant || req.authType !== "user" || !req.userId)
+    return res.status(403).json({ error: "Acesso negado." });
   try {
     const [parents] = await pool.query(
-      "SELECT regra FROM regra_horario_ramais WHERE tenant_id=? AND regra=?", [tenant, req.params.regra],
+      "SELECT regra FROM regra_horario_ramais WHERE tenant_id=? AND regra=?",
+      [tenant, req.params.regra],
     );
     if (!parents.length) return res.status(404).json({ error: "Regra não encontrada." });
     const [rows] = await pool.query(

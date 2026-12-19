@@ -5,8 +5,13 @@ const { trustLocalProxy, requestIngress, jsonBody, parserError } = require("./re
 
 function response() {
   return Object.assign(new EventEmitter(), {
-    status(code) { this.code = code; return this; },
-    json(payload) { this.payload = payload; },
+    status(code) {
+      this.code = code;
+      return this;
+    },
+    json(payload) {
+      this.payload = payload;
+    },
     set() {},
   });
 }
@@ -25,18 +30,30 @@ test("Configured Origins are exact and originless requests remain available", ()
   const ingress = requestIngress("capacitor://localhost,https://panel.example");
   for (const origin of [undefined, "capacitor://localhost", "https://panel.example"]) {
     let called = false;
-    ingress({ headers: { origin } }, response(), () => { called = true; });
+    ingress({ headers: { origin } }, response(), () => {
+      called = true;
+    });
     assert.ok(called);
   }
   const denied = response();
-  ingress({ headers: { origin: "https://panel.example.invalid", "x-signature-v2": "ignored" } },
-    denied, () => assert.fail());
+  ingress(
+    { headers: { origin: "https://panel.example.invalid", "x-signature-v2": "ignored" } },
+    denied,
+    () => assert.fail(),
+  );
   assert.equal(denied.code, 403);
 });
 
 test("JSON uses the small parser unless the exact upload route passes its precheck", () => {
   const parsers = [];
-  const express = { json(options) { parsers.push(options); return (_, res) => { res.limit = options.limit; }; } };
+  const express = {
+    json(options) {
+      parsers.push(options);
+      return (_, res) => {
+        res.limit = options.limit;
+      };
+    },
+  };
   const verify = () => {};
   const apply = jsonBody(express, verify, { limit: 32 * 1024 ** 2, jwtSecret: "fixture" });
   const call = (method, path, headers = {}) => {
@@ -49,11 +66,21 @@ test("JSON uses the small parser unless the exact upload route passes its preche
   assert.equal(call("POST", "/audios/normal/extra").limit, 1024 ** 2);
   assert.equal(call("POST", "/AuDiOs/normal/").code, 401);
   assert.equal(call("POST", "/audios/musica_espera").code, 401);
-  assert.deepEqual(parsers.map(({ inflate, verify }) => [inflate, verify]), [[false, verify], [false, verify]]);
+  assert.deepEqual(
+    parsers.map(({ inflate, verify }) => [inflate, verify]),
+    [
+      [false, verify],
+      [false, verify],
+    ],
+  );
 });
 
 test("Parser errors preserve status and omit body contents", () => {
-  for (const [type, code] of [["entity.too.large",413], ["entity.parse.failed",400], ["encoding.unsupported",415]]) {
+  for (const [type, code] of [
+    ["entity.too.large", 413],
+    ["entity.parse.failed", 400],
+    ["encoding.unsupported", 415],
+  ]) {
     const res = response();
     assert.ok(parserError({ type, body: "private synthetic value" }, res));
     assert.equal(res.code, code);

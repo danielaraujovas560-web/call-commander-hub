@@ -20,19 +20,22 @@ function openState(filename) {
   let last = -Infinity;
   return {
     consume(key, expiry) {
-      const now = Math.floor(Date.now()/1000);
+      const now = Math.floor(Date.now() / 1000);
       if (!Number.isSafeInteger(expiry) || expiry < now) return false;
-      if (now - last >= 30) { sweep.run(now); last = now; }
+      if (now - last >= 30) {
+        sweep.run(now);
+        last = now;
+      }
       return put.run(key, expiry).changes === 1;
     },
-    revoked: fingerprint => !!get.get("logout:" + fingerprint),
+    revoked: (fingerprint) => !!get.get("logout:" + fingerprint),
     close: () => db.close(),
   };
 }
 let instance;
 function state() {
   const { defaultPath } = require("./diagnostics/alert-store");
-  return instance ??= openState(path.join(path.dirname(defaultPath()), "session-state.sqlite"));
+  return (instance ??= openState(path.join(path.dirname(defaultPath()), "session-state.sqlite")));
 }
-const fingerprint = token => createHash("sha256").update(token).digest("hex");
+const fingerprint = (token) => createHash("sha256").update(token).digest("hex");
 module.exports = { openState, state, fingerprint };

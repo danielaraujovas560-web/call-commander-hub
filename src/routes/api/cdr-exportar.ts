@@ -53,7 +53,12 @@ export const Route = createFileRoute("/api/cdr-exportar")({
         } catch (error) {
           if (error instanceof AgentDownloadError && [403, 503].includes(error.status)) {
             return Response.json(
-              { error: error.status === 403 ? "Exportação de CDR não autorizada." : "Exportação de CDR indisponível." },
+              {
+                error:
+                  error.status === 403
+                    ? "Exportação de CDR não autorizada."
+                    : "Exportação de CDR indisponível.",
+              },
               { status: error.status },
             );
           }

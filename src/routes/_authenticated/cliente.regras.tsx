@@ -201,19 +201,23 @@ function RouteComponent() {
     enabled: !!tenantId,
   });
   const troncos: Tronco[] = dadosTroncos?.troncos ?? [];
-  const regrasRecebidas: Regra[] = (dadosRegras?.regras ?? []).map(
-    (regra: RegraApi & { regra_nome?: string; tronco_nome?: string; nome?: string }) => ({
-      id: regra.id,
-      tronco_identifier: regra.tronco_identifier,
-      tronco_nome: regra.tronco_nome ?? "",
-      regra_nome: regra.regra_nome ?? regra.nome ?? "",
-      tipo: regra.tipo as Modelo,
-      tipo_ligacao: regra.tipo_ligacao,
-      codigo_csp: regra.codigo_csp ?? null,
-      expressao: regra.expressao,
-      expressao_transformada: regra.expressao_transformada,
-      prioridade: regra.prioridade,
-    }),
+  const regrasRecebidas: Regra[] = useMemo(
+    () =>
+      (dadosRegras?.regras ?? []).map(
+        (regra: RegraApi & { regra_nome?: string; tronco_nome?: string; nome?: string }) => ({
+          id: regra.id,
+          tronco_identifier: regra.tronco_identifier,
+          tronco_nome: regra.tronco_nome ?? "",
+          regra_nome: regra.regra_nome ?? regra.nome ?? "",
+          tipo: regra.tipo as Modelo,
+          tipo_ligacao: regra.tipo_ligacao,
+          codigo_csp: regra.codigo_csp ?? null,
+          expressao: regra.expressao,
+          expressao_transformada: regra.expressao_transformada,
+          prioridade: regra.prioridade,
+        }),
+      ),
+    [dadosRegras],
   );
   const primeiroTronco = troncos[0]?.tronco_pjsip ?? "";
   const troncoValue = troncos.some((t) => t.tronco_pjsip === troncoSelecionado)
@@ -237,7 +241,7 @@ function RouteComponent() {
       regrasRecebidas
         .filter((r) => r.tronco_identifier === troncoValue && r.tipo === modelo)
         .sort((a, b) => a.prioridade - b.prioridade),
-    [dadosRegras, troncoValue, modelo],
+    [regrasRecebidas, troncoValue, modelo],
   );
   const termo = busca.trim().toLowerCase();
   const regrasVisiveis = regrasDoModelo.filter(

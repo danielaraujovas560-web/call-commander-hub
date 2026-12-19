@@ -3,7 +3,7 @@ import { cn } from "@/lib/utils";
 
 export type RecordingState = "enabled" | "disabled";
 
-export function recordingFromState(state?: number | boolean | string | null): RecordingState {
+function recordingFromState(state?: number | boolean | string | null): RecordingState {
   if (state === 1 || state === true || state === "1" || String(state).toLowerCase() === "true") {
     return "enabled";
   }

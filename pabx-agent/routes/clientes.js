@@ -1,4 +1,4 @@
-const {prepareMutation,commitMutation}=require("../services/audit-transaction");
+const { prepareMutation, commitMutation } = require("../services/audit-transaction");
 const express = require("express");
 const router = express.Router();
 const pool = require("../config/db");
@@ -45,7 +45,9 @@ router.post("/clientes", requireAdmin, async (req, res) => {
        ON DUPLICATE KEY UPDATE nome = VALUES(nome)`,
       [Number(tenant_id), String(razao_social).slice(0, 50)],
     );
-    const mutation = await prepareMutation(conn, req, "clients.create", id, { operation: "create" });
+    const mutation = await prepareMutation(conn, req, "clients.create", id, {
+      operation: "create",
+    });
     await commitMutation(conn, req, res, mutation);
     res.json({
       ok: true,
@@ -82,16 +84,17 @@ router.put("/clientes/:id", requireAdmin, async (req, res) => {
     sets.push("ativo = ?");
     vals.push(novoAtivo);
   }
-  const conn=await pool.getConnection();
+  const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"clients.update",req.params.id);
-    mudouAtivo=ativo!==undefined&&Number(mutation.before.ativo)!==(ativo?1:0);
-    if(sets.length)await conn.query(`UPDATE clientes SET ${sets.join(", ")} WHERE id = ?`, [
-      ...vals,
-      req.params.id,
-    ]);
-    await commitMutation(conn,req,res,mutation);
+    const mutation = await prepareMutation(conn, req, "clients.update", req.params.id);
+    mudouAtivo = ativo !== undefined && Number(mutation.before.ativo) !== (ativo ? 1 : 0);
+    if (sets.length)
+      await conn.query(`UPDATE clientes SET ${sets.join(", ")} WHERE id = ?`, [
+        ...vals,
+        req.params.id,
+      ]);
+    await commitMutation(conn, req, res, mutation);
 
     if (mudouAtivo) {
       amiPjsipReload();
@@ -100,8 +103,10 @@ router.put("/clientes/:id", requireAdmin, async (req, res) => {
     res.json({ ok: true });
   } catch (e) {
     await conn.rollback();
-    res.status(e.status||500).json({ error: String(e.message || e) });
-  } finally {conn.release();}
+    res.status(e.status || 500).json({ error: String(e.message || e) });
+  } finally {
+    conn.release();
+  }
 });
 
 router.put("/clientes/:id/configuracoes", requireAdmin, async (req, res) => {
@@ -120,22 +125,25 @@ router.put("/clientes/:id/configuracoes", requireAdmin, async (req, res) => {
     sets.push("quantidade_uras = ?");
     vals.push(quantidade_uras);
   }
-  const conn=await pool.getConnection();
+  const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const mutation=await prepareMutation(conn,req,"clients.limits",req.params.id);
-    
-    if(sets.length)await conn.query(`UPDATE clientes SET ${sets.join(", ")} WHERE id = ?`, [
-      ...vals,
-      req.params.id,
-    ]);
-    await commitMutation(conn,req,res,mutation);
+    const mutation = await prepareMutation(conn, req, "clients.limits", req.params.id);
+
+    if (sets.length)
+      await conn.query(`UPDATE clientes SET ${sets.join(", ")} WHERE id = ?`, [
+        ...vals,
+        req.params.id,
+      ]);
+    await commitMutation(conn, req, res, mutation);
 
     res.json({ ok: true });
   } catch (e) {
     await conn.rollback();
-    res.status(e.status||500).json({ error: String(e.message || e) });
-  } finally {conn.release();}
+    res.status(e.status || 500).json({ error: String(e.message || e) });
+  } finally {
+    conn.release();
+  }
 });
 
 router.delete("/clientes/:id", requireAdmin, async (req, res) => {
@@ -143,7 +151,9 @@ router.delete("/clientes/:id", requireAdmin, async (req, res) => {
   const conn = await pool.getConnection();
   try {
     await conn.beginTransaction();
-    const mutation = await prepareMutation(conn, req, "clients.delete", clienteId, { operation: "delete" });
+    const mutation = await prepareMutation(conn, req, "clients.delete", clienteId, {
+      operation: "delete",
+    });
     const tenant = mutation.before.tenant_id;
 
     // --- Fase 1: coletar tudo que precisa de limpeza no Asterisk ANTES de apagar ---
@@ -154,7 +164,9 @@ router.delete("/clientes/:id", requireAdmin, async (req, res) => {
       "SELECT tronco_pjsip, registrar FROM troncos WHERE tenant_id = ?",
       [tenant],
     );
-    const [filasRows] = await conn.query("SELECT name FROM filas WHERE tenant_id = ?", [String(tenant)]);
+    const [filasRows] = await conn.query("SELECT name FROM filas WHERE tenant_id = ?", [
+      String(tenant),
+    ]);
     const [agentesRows] = await conn.query(
       "SELECT queue, interface FROM filas_agentes WHERE tenant_id = ?",
       [String(tenant)],

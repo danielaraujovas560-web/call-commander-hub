@@ -13,7 +13,11 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { iniciarExportacaoCdr, progressoExportacaoCdr } from "@/lib/cdr-export.functions";
-import { CDR_EXPORT_MODULE, cdrExportEnabled, getConfiguracoes } from "@/lib/configuracoes.functions";
+import {
+  CDR_EXPORT_MODULE,
+  cdrExportEnabled,
+  getConfiguracoes,
+} from "@/lib/configuracoes.functions";
 import type { ReportFilterValues } from "@/components/report-filters";
 
 type Props = { tenantId?: number | null; filters: ReportFilterValues; tipo: string };

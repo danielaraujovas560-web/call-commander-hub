@@ -50,27 +50,31 @@ function Page() {
     queryFn: () => fn({ data: { tenant_id: tenantId, page, ...fFila } }),
     enabled: !!tenantId,
   });
-  const rows = useMemo<any[]>(() => data?.rows ?? [], [data]);
+  const rows = useMemo(() => data?.rows ?? [], [data]);
 
   const filaOptions = [
     ...new Map(
-      rows.map((r: any) => [r.display_name, { value: r.display_name, label: r.display_name }]),
+      rows.flatMap((r) =>
+        r.display_name
+          ? [[r.display_name, { value: r.display_name, label: r.display_name }] as const]
+          : [],
+      ),
     ).values(),
   ];
 
   const fnDownload = useServerFn(downloadGravacao);
 
-  const executarDownload = async (id: number) => {
+  const executarDownload = async (linkedid: string) => {
     try {
       const response = await fnDownload({
         data: {
-          id: Number(id),
+          linkedid,
           tipo: "fila",
           tenant_id: tenantId,
         },
       });
 
-      let nomeArquivo = `call-${id}.wav`;
+      let nomeArquivo = `call-${linkedid}.wav`;
       let blob: Blob;
 
       if (response instanceof Response) {
@@ -85,7 +89,7 @@ function Page() {
           }
         }
       } else {
-        blob = new Blob([response as any], { type: "audio/wav" });
+        throw new Error("Resposta de gravação inválida");
       }
       // Executa o download com o nome real dinâmico
       const url = window.URL.createObjectURL(blob);
@@ -149,7 +153,7 @@ function Page() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {rows.map((r: any) => (
+              {rows.map((r) => (
                 <TableRow key={r.id}>
                   <TableCell className="font-mono text-xs">{r.linkedid}</TableCell>
                   <TableCell>{r.display_name}</TableCell>
@@ -159,10 +163,10 @@ function Page() {
                       variant={r.evento === "AGENTE_ATENDEU" ? "default" : "secondary"}
                       className="whitespace-nowrap"
                     >
-                      {getEventLabel(r.evento)}
+                      {getEventLabel(r.evento ?? "")}
                     </Badge>
                   </TableCell>
-                  <TableCell className="text-xs">{getReasonLabel(r.motivo)}</TableCell>
+                  <TableCell className="text-xs">{getReasonLabel(r.motivo ?? "")}</TableCell>
                   <TableCell className="text-xs">{r.time_data}</TableCell>
                   <TableCell className="w-14 text-center pr-4">
                     {r.nome_gravacao && r.evento === "AGENTE_ATENDEU" ? (
@@ -170,7 +174,7 @@ function Page() {
                         variant="ghost"
                         size="icon"
                         className="h-7 w-7 p-0"
-                        onClick={() => executarDownload(r.id)}
+                        onClick={() => executarDownload(r.linkedid)}
                         title="Baixar gravação"
                       >
                         <Headset className="h-4 w-4" />

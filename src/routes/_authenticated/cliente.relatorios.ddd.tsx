@@ -13,11 +13,8 @@ import {
 } from "lucide-react";
 import { PodiumIcon } from "@/components/podium";
 import { listCdrCidadesEntrada, listCdrCidadesSaida } from "@/lib/relatorios.functions";
-import {
-  ReportFilters,
-  type ReportFilterValues,
-  usePersistentFilter,
-} from "@/components/report-filters";
+import { ReportFilters, type ReportFilterValues } from "@/components/report-filters";
+import { usePersistentFilter } from "@/hooks/use-persistent-filter";
 import { statusOptions, getStatusLabel } from "@/lib/report-labels";
 import {
   Table,
@@ -62,15 +59,15 @@ function Page() {
   const { tenantId, cliente } = useClienteContext();
 
   // Filtros independentes
-  const [fMapa, setFMapa] = usePersistentFilter("fMapa", tenantId, getTodayFilters());
-  const [fEnt, setFEnt] = usePersistentFilter("fEnt", tenantId, getTodayFilters());
-  const [fSai, setFSai] = usePersistentFilter("fSai", tenantId, getTodayFilters());
-  const [fRank, setFRank] = usePersistentFilter("fRank", tenantId, getTodayFilters());
+  const [fMapa, setFMapa] = usePersistentFilter("fMapa", tenantId, getTodayFilters);
+  const [fEnt, setFEnt] = usePersistentFilter("fEnt", tenantId, getTodayFilters);
+  const [fSai, setFSai] = usePersistentFilter("fSai", tenantId, getTodayFilters);
+  const [fRank, setFRank] = usePersistentFilter("fRank", tenantId, getTodayFilters);
 
   const [fRankAtendidas, setFRankAtendidas] = usePersistentFilter(
     "fRankAtendidas",
     tenantId,
-    getTodayFilters(),
+    getTodayFilters,
   );
 
   const [pageEnt, setPageEnt] = useState(1);
@@ -154,50 +151,63 @@ function Page() {
 
   // --- TRATAMENTO DE DADOS (MAPA) ---
   const rowsMapaEnt = useMemo(() => {
-    if (Array.isArray(mapEnt.data?.rows)) return mapEnt.data.rows;
+    if (Array.isArray(mapEnt.data?.rows)) return mapEnt.data.rows.filter((row) => "id" in row);
     return [];
   }, [mapEnt.data]);
 
   const rowsMapaSai = useMemo(() => {
-    if (Array.isArray(mapSai.data?.rows)) return mapSai.data.rows;
+    if (Array.isArray(mapSai.data?.rows)) return mapSai.data.rows.filter((row) => "id" in row);
     return [];
   }, [mapSai.data]);
 
   const rowsDetalheUf = useMemo(() => {
     if (!queryDetalheUf.data) return [];
-    if (Array.isArray(queryDetalheUf.data?.rows)) return queryDetalheUf.data.rows;
+    if (Array.isArray(queryDetalheUf.data?.rows))
+      return queryDetalheUf.data.rows.filter((row) => "id" in row);
     return [];
   }, [queryDetalheUf.data]);
 
   // --- TRATAMENTO DE DADOS (TABELAS) ---
   const rowsEntrada = useMemo(() => {
-    if (Array.isArray(ent.data?.rows)) return ent.data.rows;
+    if (Array.isArray(ent.data?.rows)) return ent.data.rows.filter((row) => "id" in row);
     return [];
   }, [ent.data]);
 
   const rowsSaida = useMemo(() => {
-    if (Array.isArray(sai.data?.rows)) return sai.data.rows;
+    if (Array.isArray(sai.data?.rows)) return sai.data.rows.filter((row) => "id" in row);
     return [];
   }, [sai.data]);
 
   // --- TRATAMENTO DE DADOS RANK DDD ---
   const rowsRankEnt = useMemo(() => {
-    if (Array.isArray(rankEntrada.data?.rows)) return rankEntrada.data.rows;
+    if (Array.isArray(rankEntrada.data?.rows))
+      return rankEntrada.data.rows
+        .filter((row) => "nome" in row)
+        .map((row) => ({ nome: String(row.nome), total: Number(row.total) }));
     return [];
   }, [rankEntrada.data]);
 
   const rowsRankSai = useMemo(() => {
-    if (Array.isArray(rankSaida.data?.rows)) return rankSaida.data.rows;
+    if (Array.isArray(rankSaida.data?.rows))
+      return rankSaida.data.rows
+        .filter((row) => "nome" in row)
+        .map((row) => ({ nome: String(row.nome), total: Number(row.total) }));
     return [];
   }, [rankSaida.data]);
 
   const rowsRankEntAtendidas = useMemo(() => {
-    if (Array.isArray(rankEntradaAtendidas.data?.rows)) return rankEntradaAtendidas.data.rows;
+    if (Array.isArray(rankEntradaAtendidas.data?.rows))
+      return rankEntradaAtendidas.data.rows
+        .filter((row) => "nome" in row)
+        .map((row) => ({ nome: String(row.nome), total: Number(row.total) }));
     return [];
   }, [rankEntradaAtendidas.data]);
 
   const rowsRankSaiAtendidas = useMemo(() => {
-    if (Array.isArray(rankSaidaAtendidas.data?.rows)) return rankSaidaAtendidas.data.rows;
+    if (Array.isArray(rankSaidaAtendidas.data?.rows))
+      return rankSaidaAtendidas.data.rows
+        .filter((row) => "nome" in row)
+        .map((row) => ({ nome: String(row.nome), total: Number(row.total) }));
     return [];
   }, [rankSaidaAtendidas.data]);
 
@@ -205,8 +215,8 @@ function Page() {
   const mapaData = useMemo(() => {
     const map: Record<string, EstadoData> = {};
 
-    rowsMapaEnt.forEach((r: any) => {
-      const uf = String(r?.sigla_estado || r?.uf || "")
+    rowsMapaEnt.forEach((r) => {
+      const uf = String(r.sigla_estado || r.uf || "")
         .trim()
         .toUpperCase();
       if (!uf) return;
@@ -214,8 +224,8 @@ function Page() {
       map[uf].entrada += 1;
     });
 
-    rowsMapaSai.forEach((r: any) => {
-      const uf = String(r?.sigla_estado || r?.uf || "")
+    rowsMapaSai.forEach((r) => {
+      const uf = String(r.sigla_estado || r.uf || "")
         .trim()
         .toUpperCase();
       if (!uf) return;
@@ -338,12 +348,12 @@ function Page() {
                         </TableCell>
                       </TableRow>
                     ) : (
-                      rowsDetalheUf.map((r: any, idx: number) => (
+                      rowsDetalheUf.map((r, idx: number) => (
                         <TableRow key={r.id || idx}>
                           <TableCell className="font-medium">{r.ddd}</TableCell>
                           <TableCell>{r.numero}</TableCell>
                           <TableCell>{formatarDataHora(r.data_hora)}</TableCell>
-                          <TableCell>{getStatusLabel(r.status)}</TableCell>
+                          <TableCell>{getStatusLabel(r.status ?? "")}</TableCell>
                         </TableRow>
                       ))
                     )}
@@ -428,7 +438,7 @@ function Page() {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    rowsEntrada.map((r: any, idx: number) => (
+                    rowsEntrada.map((r, idx: number) => (
                       <TableRow key={r.id || idx}>
                         <TableCell className="font-medium">{r.ddd}</TableCell>
                         <TableCell>{r.estado}</TableCell>
@@ -608,13 +618,13 @@ function Page() {
                       </TableCell>
                     </TableRow>
                   ) : (
-                    rowsSaida.map((r: any, idx: number) => (
+                    rowsSaida.map((r, idx: number) => (
                       <TableRow key={r.id || idx}>
                         <TableCell className="font-medium">{r.ddd}</TableCell>
                         <TableCell>{r.estado}</TableCell>
                         <TableCell>{r.sigla_estado}</TableCell>
                         <TableCell>{r.numero}</TableCell>
-                        <TableCell>{getStatusLabel(r.status)}</TableCell>
+                        <TableCell>{getStatusLabel(r.status ?? "")}</TableCell>
                         <TableCell>{formatarDataHora(r.data_hora)}</TableCell>
                       </TableRow>
                     ))

@@ -319,7 +319,11 @@ function HorarioRamalDialog({
   });
 
   const membrosFn = useServerFn(getHorarioRamalMembros);
-  const { data: membrosData, isError: membrosError, isFetching: membrosFetching } = useQuery({
+  const {
+    data: membrosData,
+    isError: membrosError,
+    isFetching: membrosFetching,
+  } = useQuery({
     queryKey: ["horario-ramais-membros", tenantId, regra?.regra],
     queryFn: () => membrosFn({ data: { regra: regra!.regra, tenant_id: tenantId } }),
     enabled: open && editing,
@@ -335,8 +339,10 @@ function HorarioRamalDialog({
     }
   }, [open, regra, editing]);
 
-  const ramaisSel = selection ?? membrosData?.membros
-    .map((m) => m.endpoint_id).filter((id): id is string => !!id) ?? [];
+  const ramaisSel =
+    selection ??
+    membrosData?.membros.map((m) => m.endpoint_id).filter((id): id is string => !!id) ??
+    [];
   const incomplete = editing && (membrosError || membrosData?.membros.some((m) => !m.endpoint_id));
   const pending = editing && (!membrosData || membrosFetching);
 
@@ -383,7 +389,7 @@ function HorarioRamalDialog({
   const toggleDia = (d: string, v: boolean) =>
     setDias((s) => (v ? [...s, d] : s.filter((x) => x !== d)));
   const toggleRamal = (r: string, v: boolean) =>
-    setSelection((s) => v ? [...(s ?? ramaisSel), r] : (s ?? ramaisSel).filter((x) => x !== r));
+    setSelection((s) => (v ? [...(s ?? ramaisSel), r] : (s ?? ramaisSel).filter((x) => x !== r)));
 
   const canSubmit = !pending && !incomplete && !!nome && dias.length > 0 && horaIni && horaFim;
   const ramais = ramaisData?.ramais ?? [];
